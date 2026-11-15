@@ -50,6 +50,19 @@ from the repo root (it is part of `make check`)
 lo test/module-callbacks.js
 ```
 
+## loader-ts.js
+
+this runs the TypeScript project in `test/modules/ts/` through
+`lib/loader-ts.js`, with type stripping only: `.ts` files importing each other
+across directories, type-only imports, and TypeScript's NodeNext style
+(`./x.js` for `x.ts`). it also checks the two failures a stripping-only loader
+can't avoid: a type imported without `type`, and an `enum`. run it from the
+repo root (it is part of `make check`)
+
+```shell
+lo test/loader-ts.js
+```
+
 ## build.js
 
 this will test building core modules and runtimes is working as expected
