@@ -248,6 +248,7 @@ static const intptr_t lo_external_references[] = {
   (intptr_t)&lo::FreeMessage,
   (intptr_t)&lo::MessageSize,
   (intptr_t)&lo::CreateSnapshotJS,
+  (intptr_t)&lo::CreateSnapshotMem,
   (intptr_t)&lo::GetAddress,
   (intptr_t)&lo::ReadMemory,
   (intptr_t)&lo::ReadMemoryAtOffset,
@@ -991,8 +992,12 @@ int lo::CreateIsolate(int argc, char** argv, const char* main_src,
 // main.h, lib/build.js) now looks this up per binding the runtime
 // actually declares, same list register_builtins() already uses.
 
-int lo::CreateSnapshot(const char* main_src, unsigned int main_len,
-  const char* out_path, int keep_code, int argc, char** argv) {
+// Builds the blob in memory: V8 allocates blob.data with new char[], the
+// caller owns it (delete[]). Returns { nullptr, 0 } on failure, after
+// printing the error.
+v8::StartupData lo::CreateSnapshotBlob(const char* main_src,
+  unsigned int main_len, int keep_code, int argc, char** argv) {
+  const v8::StartupData failed = { nullptr, 0 };
   // lo_external_references[] alone isn't enough once any linked-in
   // binding also has its own callbacks that might end up in the frozen
   // graph - concatenate every binding's external references into one
@@ -1097,7 +1102,7 @@ int lo::CreateSnapshot(const char* main_src, unsigned int main_len,
     Local<Module> module;
     if (!ScriptCompiler::CompileModule(isolate, &basescript).ToLocal(&module)) {
       lo::PrintStackTrace(isolate, try_catch);
-      return 1;
+      return failed;
     }
     Maybe<bool> ok = module->InstantiateModule(context,
       lo::OnModuleInstantiate);
@@ -1105,13 +1110,13 @@ int lo::CreateSnapshot(const char* main_src, unsigned int main_len,
       if (try_catch.HasCaught() && !try_catch.HasTerminated()) {
         lo::PrintStackTrace(isolate, try_catch);
       }
-      return 1;
+      return failed;
     }
     if (module->Evaluate(context).IsEmpty()) {
       if (try_catch.HasCaught() && !try_catch.HasTerminated()) {
         lo::PrintStackTrace(isolate, try_catch);
       }
-      return 1;
+      return failed;
     }
     // Module::Evaluate() returns a completion *promise*, not a settled
     // value (true since top-level await landed in V8) - the code above
@@ -1151,8 +1156,17 @@ int lo::CreateSnapshot(const char* main_src, unsigned int main_len,
               : v8::SnapshotCreator::FunctionCodeHandling::kClear);
   if (blob.data == nullptr) {
     fprintf(stderr, "lo: snapshot creation failed\n");
-    return 1;
+    return failed;
   }
+  return blob;
+}
+
+// Builds the blob (CreateSnapshotBlob) and writes it to out_path.
+int lo::CreateSnapshot(const char* main_src, unsigned int main_len,
+  const char* out_path, int keep_code, int argc, char** argv) {
+  v8::StartupData blob = lo::CreateSnapshotBlob(main_src, main_len, keep_code,
+    argc, argv);
+  if (blob.data == nullptr) return 1;
   // stdio rather than open()/write(): the POSIX calls and S_I* modes don't
   // exist on Windows. "wb" stops CRLF translation. The Microsoft CRT marks
   // fopen deprecated (an error under -Werror), so Windows uses fopen_s.
@@ -1194,6 +1208,28 @@ void lo::CreateSnapshotJS(const FunctionCallbackInfo<Value> &args) {
   int rc = lo::CreateSnapshot(*source, source.length(), *path, keep_code, 1,
     argv);
   args.GetReturnValue().Set(Integer::New(isolate, rc));
+}
+
+// lo.create_snapshot_mem(source, size, keep_code = 0) -> address of the blob,
+// 0 on failure. Same as create_snapshot but the blob stays in memory: size is
+// a Uint32Array(1) that gets the blob's length. The caller owns the memory
+// (allocated by V8 with new char[]) and must keep it alive while any isolate
+// is created from it.
+void lo::CreateSnapshotMem(const FunctionCallbackInfo<Value> &args) {
+  Isolate* isolate = args.GetIsolate();
+  String::Utf8Value source(isolate, args[0]);
+  Local<Uint32Array> size = args[1].As<Uint32Array>();
+  int keep_code = 0;
+  if (args.Length() > 2) {
+    keep_code = args[2]->Int32Value(isolate->GetCurrentContext()).FromMaybe(0);
+  }
+  char* argv[1] = { (char*)"snapshot" };
+  v8::StartupData blob = lo::CreateSnapshotBlob(*source, source.length(),
+    keep_code, 1, argv);
+  uint32_t* out = reinterpret_cast<uint32_t*>(
+    static_cast<char*>(size->Buffer()->Data()) + size->ByteOffset());
+  out[0] = blob.data == nullptr ? 0 : (uint32_t)blob.raw_size;
+  args.GetReturnValue().Set(Number::New(isolate, (double)(uint64_t)blob.data));
 }
 
 // TODO: in libraries, the init code is very slow and it never frees the
@@ -2445,6 +2481,7 @@ void lo::Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_METHOD(isolate, target, "free_message", FreeMessage);
   SET_METHOD(isolate, target, "message_size", MessageSize);
   SET_METHOD(isolate, target, "create_snapshot", CreateSnapshotJS);
+  SET_METHOD(isolate, target, "create_snapshot_mem", CreateSnapshotMem);
 
   // 50% throughput
   SET_METHOD(isolate, target, "getAddress", GetAddress);
@@ -2502,6 +2539,7 @@ void lo::InitSnapshot(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_METHOD(isolate, target, "free_message", FreeMessage);
   SET_METHOD(isolate, target, "message_size", MessageSize);
   SET_METHOD(isolate, target, "create_snapshot", CreateSnapshotJS);
+  SET_METHOD(isolate, target, "create_snapshot_mem", CreateSnapshotMem);
   SET_METHOD(isolate, target, "getAddress", GetAddress);
   SET_METHOD(isolate, target, "setFlags", SetFlags);
   SET_METHOD(isolate, target, "get_meta", GetMeta);

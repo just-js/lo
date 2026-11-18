@@ -208,6 +208,10 @@ DLL_PUBLIC int CreateIsolate(int argc, char** argv,
 // call after loading) - see PLAN.md task 64.
 DLL_PUBLIC int CreateSnapshot(const char* main_src, unsigned int main_len,
   const char* out_path, int keep_code, int argc, char** argv);
+// Same, but returns the blob instead of writing it: data is new char[]
+// (caller frees with delete[]), { nullptr, 0 } on failure.
+DLL_PUBLIC v8::StartupData CreateSnapshotBlob(const char* main_src,
+  unsigned int main_len, int keep_code, int argc, char** argv);
 void PrintStackTrace(v8::Isolate* isolate, const v8::TryCatch& try_catch);
 void PromiseRejectCallback(v8::PromiseRejectMessage message);
 void FreeMemory(void* buf, size_t length, void* data);
@@ -247,6 +251,7 @@ void Deserialize(const v8::FunctionCallbackInfo<v8::Value> &args);
 void FreeMessage(const v8::FunctionCallbackInfo<v8::Value> &args);
 void MessageSize(const v8::FunctionCallbackInfo<v8::Value> &args);
 void CreateSnapshotJS(const v8::FunctionCallbackInfo<v8::Value> &args);
+void CreateSnapshotMem(const v8::FunctionCallbackInfo<v8::Value> &args);
 
 void GetMeta(const v8::FunctionCallbackInfo<v8::Value> &args);
 void HeapUsage(const v8::FunctionCallbackInfo<v8::Value> &args);
