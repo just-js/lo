@@ -980,6 +980,16 @@ CTypeInfo rcsleep = CTypeInfo(CTypeInfo::Type::kVoid);
 CFunctionInfo infosleep = CFunctionInfo(rcsleep, 2, cargssleep);
 CFunction pFsleep = CFunction((const void*)&sleepFast, &infosleep);
 
+int32_t nanosleepFast(void* p, uint64_t* p0, uint64_t* p1);
+CTypeInfo cargsnanosleep[3] = {
+  CTypeInfo(CTypeInfo::Type::kV8Value),
+  CTypeInfo(CTypeInfo::Type::kUint64),
+  CTypeInfo(CTypeInfo::Type::kUint64),
+};
+CTypeInfo rcnanosleep = CTypeInfo(CTypeInfo::Type::kInt32);
+CFunctionInfo infonanosleep = CFunctionInfo(rcnanosleep, 3, cargsnanosleep);
+CFunction pFnanosleep = CFunction((const void*)&nanosleepFast, &infonanosleep);
+
 int32_t usleepFast(void* p, uint32_t p0);
 CTypeInfo cargsusleep[2] = {
   CTypeInfo(CTypeInfo::Type::kV8Value),
@@ -2190,6 +2200,18 @@ void sleepFast(void* p, int32_t p0) {
   int32_t v0 = p0;
   sleep(v0);
 }
+void nanosleepSlow(const FunctionCallbackInfo<Value> &args) {
+  const struct timespec * v0 = reinterpret_cast<const struct timespec *>((uint64_t)Local<Integer>::Cast(args[0])->Value());
+  struct timespec * v1 = reinterpret_cast<struct timespec *>((uint64_t)Local<Integer>::Cast(args[1])->Value());
+  int32_t rc = nanosleep(v0, v1);
+  args.GetReturnValue().Set(rc);
+}
+
+int32_t nanosleepFast(void* p, uint64_t* p0, uint64_t* p1) {
+  const struct timespec * v0 = reinterpret_cast<const struct timespec *>(p0);
+  struct timespec * v1 = reinterpret_cast<struct timespec *>(p1);
+  return nanosleep(v0, v1);
+}
 void usleepSlow(const FunctionCallbackInfo<Value> &args) {
   uint32_t v0 = Local<Integer>::Cast(args[0])->Value();
   int32_t rc = usleep(v0);
@@ -2908,6 +2930,7 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_FAST_METHOD(isolate, module, "setenv", &pFsetenv, setenvSlow);
   SET_FAST_METHOD(isolate, module, "unsetenv", &pFunsetenv, unsetenvSlow);
   SET_FAST_METHOD(isolate, module, "sleep", &pFsleep, sleepSlow);
+  SET_FAST_METHOD(isolate, module, "nanosleep", &pFnanosleep, nanosleepSlow);
   SET_FAST_METHOD(isolate, module, "usleep", &pFusleep, usleepSlow);
   SET_FAST_METHOD(isolate, module, "dup", &pFdup, dupSlow);
   SET_FAST_METHOD(isolate, module, "dup2", &pFdup2, dup2Slow);
@@ -3275,6 +3298,9 @@ static const intptr_t core_external_references[] = {
   (intptr_t)&sleepSlow,
   (intptr_t)&pFsleep, (intptr_t)pFsleep.GetAddress(),
     (intptr_t)pFsleep.GetTypeInfo(),
+  (intptr_t)&nanosleepSlow,
+  (intptr_t)&pFnanosleep, (intptr_t)pFnanosleep.GetAddress(),
+    (intptr_t)pFnanosleep.GetTypeInfo(),
   (intptr_t)&usleepSlow,
   (intptr_t)&pFusleep, (intptr_t)pFusleep.GetAddress(),
     (intptr_t)pFusleep.GetTypeInfo(),
