@@ -105,6 +105,5 @@ const link_type = lo.core.os === 'linux' ?
 const link_args = ['-s', '-O3', '-fno-exceptions']
 const MIMALLOC_PATH = lo.getenv('LO_MIMALLOC_PATH')
 if (MIMALLOC_PATH) link_args.push(MIMALLOC_PATH)
-console.log(MIMALLOC_PATH)
 
 export default { bindings, libs, embeds, target, opt, v8_opts, link_type, link_args }
