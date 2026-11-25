@@ -759,17 +759,42 @@ async function handleCommand (args) {
   }
 }
 
-async function global_main () {
+// import a module synchronously: compile it into the loader's cache (so a later
+// import() of the same specifier gets the same module) and evaluate it. Only for
+// modules without top-level await, whose namespace evaluateModule returns directly.
+function import_sync (specifier) {
+  return lo.evaluateModule(loader.on_module_instantiate(specifier))
+}
+
+// Run the event loop with a microtask checkpoint after every poll, so promise
+// reactions queued by loop callbacks (and wasm suspended with JSPI) run while the
+// loop is still going, not after it has finished.
+//
+// Must be called from code that is not itself running as a microtask: V8 skips
+// an explicit checkpoint while microtasks are running, so if this ran after an
+// await (or in a .then) every runMicroTasks() here would do nothing. global_main
+// calls it synchronously from the module's own evaluation for that reason.
+function run_loop (loop) {
+  // the script's import and its top-level code, up to its first real wait
+  lo.runMicroTasks()
+  while (loop.poll() > 0) lo.runMicroTasks()
+}
+
+function global_main () {
   // todo: upgrade, install etc. maybe install these as command scripts, but that would not be very secure
+/*
   if (args.length === 1) {
     show_usage()
-    return Promise.resolve()
+    return
   }
+*/
+//      lo.print('i\n')
   if (core.os === 'win') {
     handleCommand(args).catch(err => { handle_error(err); exit(1) })
   } else {
-    const { Loop } = await import('lib/loop.js')
-    const { Timer } = await import('lib/timer.js')
+    // synchronous imports: no await anywhere before run_loop() below
+    const { Loop } = import_sync('lib/loop.js')
+    const { Timer } = import_sync('lib/timer.js')
 
     const loop = new Loop()
     lo.loop = loop
@@ -785,24 +810,28 @@ async function global_main () {
     globalThis.setInterval = (fn, ms) => new Timer(loop, ms, fn)
     globalThis.clearInterval = globalThis.clearTimeout
     globalThis.setImmediate = fn => loop.setImmediate(fn)
-    
-    handleCommand(args)
-      .then(() => {
-        while (loop.poll() > 0) {}
-      })
-      .catch(err => { handle_error(err); exit(1) })
-    while (loop.poll() > 0) {}
+
+    // starts the script's import; the rest of the command runs in microtasks,
+    // which run_loop's checkpoints drive
+    if (workerSource) {
+      import_sync('worker_source.js')
+    } else {
+      handleCommand(args).catch(err => { handle_error(err); exit(1) })
+    }
+    run_loop(loop)
   }
 }
 
 const AsyncFunction = async function () {}.constructor
 
-if (workerSource) {
-  import('worker_source.js').catch(die)
-} else if (args.length === 1) {
+if (!workerSource && args.length === 1) {
   show_usage()
 } else {
-  global_main().catch(die)
+  try {
+    global_main()
+  } catch (err) {
+    die(err)
+  }
 }
 
 } // end bootstrap_runtime

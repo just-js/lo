@@ -2423,6 +2423,16 @@ void lo::Setup(
   // times on startup, which we want to avoid. so we need to see if we can
   // find a more efficient way of providing entropy at startup
   V8::SetEntropySource(EntropySource);
+  // Trap-based bounds checks for WebAssembly memory: V8 reserves guard regions
+  // around each wasm memory and catches out-of-bounds accesses with its own
+  // SIGSEGV handler, instead of compiling an explicit bounds check into every
+  // wasm load and store. There is no V8 flag for this (d8's --wasm-trap-handler
+  // is d8's own option); the embedder has to ask, as Node and Chrome do. About
+  // 26% off a SQLite point lookup in wasm (squeel, 2026-11-20). Returns false,
+  // and changes nothing, on builds without WebAssembly or platforms V8 has no
+  // trap handler for. V8's handler only claims faults in wasm code; any other
+  // SIGSEGV still crashes as before.
+  V8::EnableWebAssemblyTrapHandler(true);
   V8::Initialize();
   V8::InitializeICU();
 }
