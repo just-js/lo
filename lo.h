@@ -66,6 +66,21 @@
 #define LO_V8_PROMISE_REJECT_EVENT_RENAMED 0
 #endif
 
+// the platform this binary was compiled for: lo.os()/lo.arch() and the core
+// binding's os/arch constants (lib/core/api.js, lib/core2/api.js)
+#ifdef __MACH__
+#define LO_OS "mac"
+#elif defined(_WIN64)
+#define LO_OS "win"
+#else
+#define LO_OS "linux"
+#endif
+#if defined(_WIN64) || defined(__x86_64__)
+#define LO_ARCH "x64"
+#else
+#define LO_ARCH "arm64"
+#endif
+
 #ifdef __MACH__
 #include <mach/clock.h>
 #include <mach/mach.h>

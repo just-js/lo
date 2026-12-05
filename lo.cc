@@ -2292,39 +2292,13 @@ void lo::RunInNewContext(const FunctionCallbackInfo<Value> &args) {
 }
 
 void lo::Os(const FunctionCallbackInfo<Value> &args) {
-#ifdef __MACH__
   args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"mac", NewStringType::kInternalized).ToLocalChecked());
-#elif defined(_WIN64)
-  args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"win", NewStringType::kInternalized).ToLocalChecked());
-#else
-  args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"linux", NewStringType::kInternalized).ToLocalChecked());
-#endif
+    (uint8_t*)LO_OS, NewStringType::kInternalized).ToLocalChecked());
 }
 
 void lo::Arch(const FunctionCallbackInfo<Value> &args) {
-#ifdef __MACH__
-  #ifdef __x86_64__
   args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"x64", NewStringType::kInternalized).ToLocalChecked());
-  #else
-  args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"arm64", NewStringType::kInternalized).ToLocalChecked());
-  #endif
-#elif defined(_WIN64)
-  args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"x64", NewStringType::kInternalized).ToLocalChecked());
-#else
-  #ifdef __x86_64__
-  args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"x64", NewStringType::kInternalized).ToLocalChecked());
-  #else
-  args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"arm64", NewStringType::kInternalized).ToLocalChecked());
-  #endif
-#endif
+    (uint8_t*)LO_ARCH, NewStringType::kInternalized).ToLocalChecked());
 }
 
 void lo::Exit(const FunctionCallbackInfo<Value> &args) {
