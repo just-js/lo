@@ -48,3 +48,5 @@ ada.cpp
 .build-tools
 !build-musl.sh
 runtime/sema-libs
+lib/*.d.ts
+lib/**/*.d.ts
