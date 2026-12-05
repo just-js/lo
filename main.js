@@ -459,8 +459,6 @@ function get_address (buf) {
 }
 
 const handle = new Uint32Array(2)
-core.os = lo.os()
-core.arch = lo.arch()
 const MAX_ENV = core.os === 'win' ? 32767 : 65536 // maximum environment variable size - todo
 const MAX_DIR = 65536 // maximum path len - todo
 const isatty = core.isatty(STDOUT)

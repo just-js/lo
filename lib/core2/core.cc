@@ -1177,6 +1177,8 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_VALUE(isolate, module, "_O_WRONLY", Integer::New(isolate, (int32_t)_O_WRONLY));
   SET_VALUE(isolate, module, "_O_U16TEXT", Integer::New(isolate, (int32_t)_O_U16TEXT));
   SET_VALUE(isolate, module, "_O_U8TEXT", Integer::New(isolate, (int32_t)_O_U8TEXT));
+  SET_VALUE(isolate, module, "os", String::NewFromUtf8(isolate, LO_OS, v8::NewStringType::kInternalized).ToLocalChecked());
+  SET_VALUE(isolate, module, "arch", String::NewFromUtf8(isolate, LO_ARCH, v8::NewStringType::kInternalized).ToLocalChecked());
 
 #ifdef __linux__
 
