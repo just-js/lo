@@ -775,7 +775,12 @@ void lo::RegisterCallback(const FunctionCallbackInfo<Value>& args) {
 // fulfillment handler for a module's evaluation promise: the namespace,
 // passed as the function's data
 static void ModuleNamespace(const FunctionCallbackInfo<Value> &args) {
+#if LO_V8_CALLBACK_DATA_V2
+  // the data is always the namespace object stored when the handler was made
+  args.GetReturnValue().Set(args.DataV2().As<Value>());
+#else
   args.GetReturnValue().Set(args.Data());
+#endif
 }
 
 // Returns the module's namespace once the module has run: the namespace

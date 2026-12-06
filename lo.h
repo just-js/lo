@@ -66,6 +66,15 @@
 #define LO_V8_PROMISE_REJECT_EVENT_RENAMED 0
 #endif
 
+// V8 15.6 added FunctionCallbackInfo::DataV2() (returns Local<v8::Data>), 15.8
+// deprecated Data() and 15.9 removed it (confirmed against each version's
+// include/v8-function-callback.h: no DataV2 through 15.5, Data() gone at 15.9).
+#if V8_MAJOR_VERSION > 15 || (V8_MAJOR_VERSION == 15 && V8_MINOR_VERSION >= 6)
+#define LO_V8_CALLBACK_DATA_V2 1
+#else
+#define LO_V8_CALLBACK_DATA_V2 0
+#endif
+
 #ifdef __MACH__
 #include <mach/clock.h>
 #include <mach/mach.h>
