@@ -184,6 +184,12 @@ jobs:
         shell: cmd
         run: |
           call ${{ github.workspace}}\build.cmd
+      # windows runs no make check; at least sanity-test lib/ffi.js (Win64
+      # wrappers, the core binding's make_stub and dlsym): test/ffi.js
+      - name: ffi sanity test
+        shell: cmd
+        run: |
+          lo.exe test\ffi.js
       - name: upload artifact
         uses: actions/upload-artifact@v4
         with:

@@ -143,9 +143,13 @@ if not exist v8 (
   cd ..
 )
 if exist lo.exe (
+  rem LO_CACHE=1: generate with the on-disk lib/gen.js, not the copy embedded
+  rem in an older lo.exe (lib/core needs gen.js with win/posix sections)
+  set LO_CACHE=1
   lo.exe gen --builtins --win main.js %BUILTINS% > builtins.h
-  lo.exe gen lib\core2\api.js > lib\core2\core.cc
+  lo.exe gen lib\core\api.js > lib\core\core.cc
   lo.exe gen --header --win core.a win.a inflate.a %BUILTINS% > main_win.h
+  set LO_CACHE=
 )
 if not exist lib\inflate\em_inflate.o (
   cd lib\inflate
@@ -170,7 +174,7 @@ rem its compiled object code is already folded directly into
 rem v8_monolith.lib itself.
 clang++ %OPTS% %WARN% %INCS% -c %V8_OPTS% lib/win/win.cc
 clang++ %OPTS% %WARN% %INCS% -c %V8_OPTS% -Ilib/inflate lib/inflate/inflate.cc
-clang++ %OPTS% %WARN% %INCS% -c %V8_OPTS% -D_CRT_SECURE_NO_WARNINGS lib/core2/core.cc
+clang++ %OPTS% %WARN% %INCS% -c %V8_OPTS% -D_CRT_SECURE_NO_WARNINGS lib/core/core.cc
 clang++ %OPTS% %WARN% %INCS% -c %V8_OPTS% -DVERSION=\"%VERSION%\" -DRUNTIME=\"%RUNTIME%\" lo.cc
 clang++ %OPTS% %WARN% %INCS% -c %V8_OPTS% -DVERSION=\"%VERSION%\" -DRUNTIME=\"%RUNTIME%\" main.cc
 REM set CURLP=scratch\curl\curl-8.17.0_6-win64-mingw\
