@@ -28,7 +28,10 @@ jobs:
           LO_HOME: ${{ github.workspace }}
           PREFIX: /opt/homebrew/opt
         run: |
-          pip install jsonschema
+          # python3 -m pip: install into the interpreter that runs mbedtls's generator
+          # scripts (plain pip went to another python on macos-15 image 20261130)
+          # (--break-system-packages: a Homebrew python3 refuses pip installs otherwise, PEP 668)
+          python3 -m pip install --break-system-packages jsonschema
           brew install lz4 zstd openssl@3
           make check
           make check-build

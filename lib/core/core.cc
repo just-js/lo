@@ -482,9 +482,11 @@ void* lo_dlopen (const char* path, int flags) {
 }
 void* lo_dlsym (void* handle, const char* name) {
   if (handle) return (void*)GetProcAddress((HMODULE)handle, name);
+  // the CRT DLLs are loaded if needed: lo.exe may link the CRT statically
   const char* modules[] = { nullptr, "kernel32.dll", "ucrtbase.dll", "msvcrt.dll" };
   for (const char* m : modules) {
     HMODULE h = GetModuleHandleA(m);
+    if (!h && m) h = LoadLibraryA(m);
     if (!h) continue;
     void* p = (void*)GetProcAddress(h, name);
     if (p) return p;
@@ -503,6 +505,39 @@ char* lo_dlerror () {
 // note: memory from it must be freed with _aligned_free, not free
 void* lo_aligned_alloc (size_t alignment, size_t size) {
   return _aligned_malloc(size, alignment);
+}
+// mmap/munmap/mprotect for anonymous memory only (what lib/asm's Compiler
+// uses for generated code), with POSIX's PROT_ and MAP_ values; mmap returns
+// MAP_FAILED ((void*)-1) for anything else
+#define PROT_READ 1
+#define PROT_WRITE 2
+#define PROT_EXEC 4
+#define MAP_SHARED 1
+#define MAP_PRIVATE 2
+#define MAP_ANONYMOUS 0x20
+static DWORD lo_page_protection (int prot) {
+  if (prot & PROT_EXEC) {
+    if (prot & PROT_WRITE) return PAGE_EXECUTE_READWRITE;
+    if (prot & PROT_READ) return PAGE_EXECUTE_READ;
+    return PAGE_EXECUTE;
+  }
+  if (prot & PROT_WRITE) return PAGE_READWRITE;
+  if (prot & PROT_READ) return PAGE_READONLY;
+  return PAGE_NOACCESS;
+}
+void* lo_mmap (void* addr, size_t len, int prot, int flags, int fd, uint32_t off) {
+  if (!(flags & MAP_ANONYMOUS) || fd != -1) return (void*)-1;
+  void* p = VirtualAlloc(addr, len, MEM_COMMIT | MEM_RESERVE, lo_page_protection(prot));
+  return p ? p : (void*)-1;
+}
+int lo_munmap (void* addr, size_t len) {
+  return VirtualFree(addr, 0, MEM_RELEASE) ? 0 : -1;
+}
+int lo_mprotect (void* addr, size_t len, int prot) {
+  DWORD old;
+  if (!VirtualProtect(addr, len, lo_page_protection(prot), &old)) return -1;
+  if (prot & PROT_EXEC) FlushInstructionCache(GetCurrentProcess(), addr, len);
+  return 0;
 }
 
 #endif
@@ -1791,6 +1826,42 @@ CTypeInfo cargsdlerror[2] = {
 CTypeInfo rcdlerror = CTypeInfo(CTypeInfo::Type::kVoid);
 CFunctionInfo infodlerror = CFunctionInfo(rcdlerror, 2, cargsdlerror);
 CFunction pFdlerror = CFunction((const void*)&dlerrorFast, &infodlerror);
+
+void mmapFast(void* p, uint64_t* p0, uint32_t p1, int32_t p2, int32_t p3, int32_t p4, uint32_t p5, uint64_t* p_ret);
+CTypeInfo cargsmmap[8] = {
+  CTypeInfo(CTypeInfo::Type::kV8Value),
+  CTypeInfo(CTypeInfo::Type::kUint64),
+  CTypeInfo(CTypeInfo::Type::kUint32),
+  CTypeInfo(CTypeInfo::Type::kInt32),
+  CTypeInfo(CTypeInfo::Type::kInt32),
+  CTypeInfo(CTypeInfo::Type::kInt32),
+  CTypeInfo(CTypeInfo::Type::kUint32),
+  CTypeInfo(CTypeInfo::Type::kUint64)
+};
+CTypeInfo rcmmap = CTypeInfo(CTypeInfo::Type::kVoid);
+CFunctionInfo infommap = CFunctionInfo(rcmmap, 8, cargsmmap);
+CFunction pFmmap = CFunction((const void*)&mmapFast, &infommap);
+
+int32_t munmapFast(void* p, uint64_t* p0, uint32_t p1);
+CTypeInfo cargsmunmap[3] = {
+  CTypeInfo(CTypeInfo::Type::kV8Value),
+  CTypeInfo(CTypeInfo::Type::kUint64),
+  CTypeInfo(CTypeInfo::Type::kUint32),
+};
+CTypeInfo rcmunmap = CTypeInfo(CTypeInfo::Type::kInt32);
+CFunctionInfo infomunmap = CFunctionInfo(rcmunmap, 3, cargsmunmap);
+CFunction pFmunmap = CFunction((const void*)&munmapFast, &infomunmap);
+
+int32_t mprotectFast(void* p, uint64_t* p0, uint32_t p1, int32_t p2);
+CTypeInfo cargsmprotect[4] = {
+  CTypeInfo(CTypeInfo::Type::kV8Value),
+  CTypeInfo(CTypeInfo::Type::kUint64),
+  CTypeInfo(CTypeInfo::Type::kUint32),
+  CTypeInfo(CTypeInfo::Type::kInt32),
+};
+CTypeInfo rcmprotect = CTypeInfo(CTypeInfo::Type::kInt32);
+CFunctionInfo infomprotect = CFunctionInfo(rcmprotect, 4, cargsmprotect);
+CFunction pFmprotect = CFunction((const void*)&mprotectFast, &infomprotect);
 
 #endif
 
@@ -3448,6 +3519,55 @@ void dlerrorFast(void* p, uint64_t* p_ret) {
 
   p_ret[0] = (uint64_t)r;
 }
+void mmapSlow(const FunctionCallbackInfo<Value> &args) {
+  Isolate *isolate = args.GetIsolate();
+  void* v0 = reinterpret_cast<void*>((uint64_t)Local<Integer>::Cast(args[0])->Value());
+  uint32_t v1 = Local<Integer>::Cast(args[1])->Value();
+  int32_t v2 = Local<Integer>::Cast(args[2])->Value();
+  int32_t v3 = Local<Integer>::Cast(args[3])->Value();
+  int32_t v4 = Local<Integer>::Cast(args[4])->Value();
+  uint32_t v5 = Local<Integer>::Cast(args[5])->Value();
+  void* rc = lo_mmap(v0, v1, v2, v3, v4, v5);
+  args.GetReturnValue().Set(Number::New(isolate, reinterpret_cast<uint64_t>(rc)));
+}
+
+void mmapFast(void* p, uint64_t* p0, uint32_t p1, int32_t p2, int32_t p3, int32_t p4, uint32_t p5, uint64_t* p_ret) {
+  void* v0 = reinterpret_cast<void*>(p0);
+  uint32_t v1 = p1;
+  int32_t v2 = p2;
+  int32_t v3 = p3;
+  int32_t v4 = p4;
+  uint32_t v5 = p5;
+  void* r = lo_mmap(v0, v1, v2, v3, v4, v5);
+
+  p_ret[0] = (uint64_t)r;
+}
+void munmapSlow(const FunctionCallbackInfo<Value> &args) {
+  void* v0 = reinterpret_cast<void*>((uint64_t)Local<Integer>::Cast(args[0])->Value());
+  uint32_t v1 = Local<Integer>::Cast(args[1])->Value();
+  int32_t rc = lo_munmap(v0, v1);
+  args.GetReturnValue().Set(rc);
+}
+
+int32_t munmapFast(void* p, uint64_t* p0, uint32_t p1) {
+  void* v0 = reinterpret_cast<void*>(p0);
+  uint32_t v1 = p1;
+  return lo_munmap(v0, v1);
+}
+void mprotectSlow(const FunctionCallbackInfo<Value> &args) {
+  void* v0 = reinterpret_cast<void*>((uint64_t)Local<Integer>::Cast(args[0])->Value());
+  uint32_t v1 = Local<Integer>::Cast(args[1])->Value();
+  int32_t v2 = Local<Integer>::Cast(args[2])->Value();
+  int32_t rc = lo_mprotect(v0, v1, v2);
+  args.GetReturnValue().Set(rc);
+}
+
+int32_t mprotectFast(void* p, uint64_t* p0, uint32_t p1, int32_t p2) {
+  void* v0 = reinterpret_cast<void*>(p0);
+  uint32_t v1 = p1;
+  int32_t v2 = p2;
+  return lo_mprotect(v0, v1, v2);
+}
 #endif
 void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   Local<ObjectTemplate> module = ObjectTemplate::New(isolate);
@@ -3650,6 +3770,9 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_FAST_METHOD(isolate, module, "dlsym", &pFdlsym, dlsymSlow);
   SET_FAST_METHOD(isolate, module, "dlclose", &pFdlclose, dlcloseSlow);
   SET_FAST_METHOD(isolate, module, "dlerror", &pFdlerror, dlerrorSlow);
+  SET_FAST_METHOD(isolate, module, "mmap", &pFmmap, mmapSlow);
+  SET_FAST_METHOD(isolate, module, "munmap", &pFmunmap, munmapSlow);
+  SET_FAST_METHOD(isolate, module, "mprotect", &pFmprotect, mprotectSlow);
 
 #endif
   SET_VALUE(isolate, module, "S_IFCHR", Integer::New(isolate, (int32_t)S_IFCHR));
@@ -3753,6 +3876,12 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
 
 #endif
 #if defined(_WIN32)
+  SET_VALUE(isolate, module, "PROT_READ", Integer::New(isolate, (int32_t)PROT_READ));
+  SET_VALUE(isolate, module, "PROT_WRITE", Integer::New(isolate, (int32_t)PROT_WRITE));
+  SET_VALUE(isolate, module, "PROT_EXEC", Integer::New(isolate, (int32_t)PROT_EXEC));
+  SET_VALUE(isolate, module, "MAP_SHARED", Integer::New(isolate, (int32_t)MAP_SHARED));
+  SET_VALUE(isolate, module, "MAP_PRIVATE", Integer::New(isolate, (int32_t)MAP_PRIVATE));
+  SET_VALUE(isolate, module, "MAP_ANONYMOUS", Integer::New(isolate, (int32_t)MAP_ANONYMOUS));
   SET_VALUE(isolate, module, "_S_IREAD", Integer::New(isolate, (int32_t)_S_IREAD));
   SET_VALUE(isolate, module, "_S_IWRITE", Integer::New(isolate, (int32_t)_S_IWRITE));
   SET_VALUE(isolate, module, "_O_APPEND", Integer::New(isolate, (int32_t)_O_APPEND));
