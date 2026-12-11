@@ -1,4 +1,8 @@
 #include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <vector>
 #include "lo.h"
 
 #if !defined _WIN32 && !defined __CYGWIN__
@@ -67,7 +71,13 @@ using v8::kPromiseResolveAfterResolved;
 using v8::kPromiseHandlerAddedAfterReject;
 using v8::Script;
 using v8::HeapStatistics;
+using v8::GCType;
+using v8::GCCallbackFlags;
 using v8::BigUint64Array;
+using v8::ValueSerializer;
+using v8::ValueDeserializer;
+using v8::SharedValueConveyor;
+using v8::Just;
 
 #ifdef _WIN32
 static uint64_t hrtime_frequency_ = 0;
@@ -80,6 +90,12 @@ extern char **environ;
 std::map<std::string, lo::builtin*> builtins;
 std::map<std::string, lo::register_plugin> modules;
 std::unique_ptr<v8::Platform> platform;
+// Generated in main.h, combines whatever bindings this specific build
+// actually configured - not hardcoded to core, see lib/build.js's own
+// comment on combined_binding_external_references() for the real bug
+// this replaced (undefined symbol on any core-less build, e.g.
+// runtime/zero-snap.config.js).
+extern "C" const intptr_t* combined_binding_external_references();
 
 CTypeInfo cargshrtime[2] = { 
   CTypeInfo(CTypeInfo::Type::kV8Value), 
@@ -163,8 +179,108 @@ CTypeInfo cargserrnoget[1] = {
 CTypeInfo rcerrnoget = CTypeInfo(CTypeInfo::Type::kInt32);
 CFunctionInfo infoerrnoget = CFunctionInfo(rcerrnoget, 1, 
   cargserrnoget);
-CFunction pFerrnoget = CFunction((const void*)&lo::fastGetErrno, 
+CFunction pFerrnoget = CFunction((const void*)&lo::fastGetErrno,
   &infoerrnoget);
+
+// not declared in lo.h - a lo.cc-local, non-lo::-namespaced callback
+void EnvironSlow(const FunctionCallbackInfo<Value> &args);
+
+// Every native callback lo::Init() registers - both the ~40 plain
+// FunctionCallback slow paths (SET_METHOD) and, for each of the 8
+// SET_FAST_METHOD/SET_FAST_PROP fast-call sites, all three addresses
+// V8 needs (the CFunction object itself, its raw function pointer via
+// GetAddress(), and its CFunctionInfo via GetTypeInfo()) - a V8 startup
+// snapshot fails otherwise. Confirmed directly, in this order:
+// (1) with no external_references at all, CheckGlobalAndEternalHandles
+// fails with exactly 8 unserialized <Foreign> handles (matching the 8
+// fast-call sites); (2) registering only the 8 raw fast function
+// pointers left that error completely unchanged - wrong guess; (3)
+// disabling the fast sites entirely (proving lo::Init() as the cause)
+// surfaced a *different* crash, "Unknown external reference", pointing
+// at a plain slow callback instead - confirmed the ~40 SET_METHOD-only
+// callbacks need registering too; (4) checking Node.js's own real
+// solution to the identical problem (src/node_external_reference.h,
+// ExternalReferenceRegistry::Register(const v8::CFunction&)) confirmed
+// the missing piece: a CFunction site needs all three of &c_func,
+// c_func.GetAddress(), and c_func.GetTypeInfo() registered, not just
+// the raw function address. Given both v8::FunctionCallback and these
+// raw C function pointers/CFunctionInfo* all reduce to distinct address
+// values, listing them as one array here is fine - V8 only needs an
+// exact address match, not distinct C++ types. PLAN.md task 64 - this
+// fixed set covers lo::Init() itself; real lib/<binding> bindings each
+// add their own callbacks/fast-call sites here too, not yet
+// automated/generated (Node's own answer to that, confirmed above, is
+// a mandatory per-binding registration convention, not full inference).
+static const intptr_t lo_external_references[] = {
+  // plain FunctionCallback slow paths
+  (intptr_t)&lo::Print,
+  (intptr_t)&lo::HRTime,
+  (intptr_t)&lo::NextTick,
+  (intptr_t)&lo::RunMicroTasks,
+  (intptr_t)&lo::PumpMessageLoop,
+  (intptr_t)&lo::Arch,
+  (intptr_t)&lo::Os,
+  (intptr_t)&lo::Exit,
+  (intptr_t)&lo::GetErrno,
+  (intptr_t)&lo::SetErrno,
+  (intptr_t)&lo::Builtins,
+  (intptr_t)&lo::Builtin,
+  (intptr_t)&lo::Libraries,
+  (intptr_t)&lo::Library,
+  (intptr_t)&lo::SetModuleCallbacks,
+  (intptr_t)&lo::LoadModule,
+  (intptr_t)&lo::UnloadModule,
+  (intptr_t)&lo::EvaluateModule,
+  (intptr_t)&lo::GetIsolateStartAddress,
+  (intptr_t)&lo::GetLoCallbackAddress,
+  (intptr_t)&lo::Latin1Decode,
+  (intptr_t)&lo::Utf8Decode,
+  (intptr_t)&lo::Utf8Encode,
+  (intptr_t)&lo::latin1Encode,
+  (intptr_t)&lo::Utf8Length,
+  (intptr_t)&lo::Utf8EncodeInto,
+  (intptr_t)&lo::Utf8EncodeIntoAtOffset,
+  (intptr_t)&lo::WrapMemory,
+  (intptr_t)&lo::WrapMemoryShared,
+  (intptr_t)&lo::UnWrapMemory,
+  (intptr_t)&lo::Serialize,
+  (intptr_t)&lo::Deserialize,
+  (intptr_t)&lo::FreeMessage,
+  (intptr_t)&lo::MessageSize,
+  (intptr_t)&lo::CreateSnapshotJS,
+  (intptr_t)&lo::CreateSnapshotMem,
+  (intptr_t)&lo::GetAddress,
+  (intptr_t)&lo::ReadMemory,
+  (intptr_t)&lo::ReadMemoryAtOffset,
+  (intptr_t)&lo::SetFlags,
+  (intptr_t)&lo::GetMeta,
+  (intptr_t)&lo::HeapUsage,
+  (intptr_t)&lo::SharedMemoryUsage,
+  (intptr_t)&EnvironSlow,
+  (intptr_t)&lo::RunScript,
+  (intptr_t)&lo::RunInNewContext,
+  (intptr_t)&lo::RegisterCallback,
+  // fast-call sites: CFunction object, GetAddress(), GetTypeInfo() each
+  (intptr_t)&pFhrtime, (intptr_t)pFhrtime.GetAddress(),
+    (intptr_t)pFhrtime.GetTypeInfo(),
+  (intptr_t)&pFerrnoget, (intptr_t)pFerrnoget.GetAddress(),
+    (intptr_t)pFerrnoget.GetTypeInfo(),
+  (intptr_t)&pFerrnoset, (intptr_t)pFerrnoset.GetAddress(),
+    (intptr_t)pFerrnoset.GetTypeInfo(),
+  (intptr_t)&pFutf8length, (intptr_t)pFutf8length.GetAddress(),
+    (intptr_t)pFutf8length.GetTypeInfo(),
+  (intptr_t)&pFutf8encodeinto, (intptr_t)pFutf8encodeinto.GetAddress(),
+    (intptr_t)pFutf8encodeinto.GetTypeInfo(),
+  (intptr_t)&pFutf8encodeintoatoffset,
+    (intptr_t)pFutf8encodeintoatoffset.GetAddress(),
+    (intptr_t)pFutf8encodeintoatoffset.GetTypeInfo(),
+  (intptr_t)&pFreadmemory, (intptr_t)pFreadmemory.GetAddress(),
+    (intptr_t)pFreadmemory.GetTypeInfo(),
+  (intptr_t)&pFreadmemoryatoffset,
+    (intptr_t)pFreadmemoryatoffset.GetAddress(),
+    (intptr_t)pFreadmemoryatoffset.GetTypeInfo(),
+  0
+};
 
 // v8 isolate callbacks
 size_t lo::nearHeapLimitCallback(void* data, size_t current_heap_limit,
@@ -204,8 +320,17 @@ void lo::FreeMemory(void* buf, size_t length, void* data) {
 // memory and never free it? how do we ensure all memory created by an isolate
 // is free when the isolate is destroyed?
 void cleanupIsolate (Isolate* isolate) {
-  isolate->ContextDisposedNotification();
-  isolate->ClearKeptObjects();
+  {
+    // the isolate must be entered on this thread: ContextDisposedNotification
+    // flushes queued Maglev jobs, and touching their functions goes through
+    // Isolate::Current() (the dispatch table). Dispose() below needs it exited
+    Isolate::Scope isolate_scope(isolate);
+    isolate->ContextDisposedNotification();
+    isolate->ClearKeptObjects();
+  }
+  // drop the platform's per-isolate foreground task runner (and any tasks
+  // still queued on it), as d8 does before every Dispose()
+  v8::platform::NotifyIsolateShutdown(platform.get(), isolate);
   isolate->Dispose();
 }
 
@@ -385,44 +510,102 @@ void lo::PromiseRejectCallback(PromiseRejectMessage data) {
   }
 }
 
-MaybeLocal<Module> lo::OnModuleInstantiate(Local<Context> context,
-  Local<String> specifier,
-  Local<FixedArray> import_assertions, 
-  Local<Module> referrer) {
-
-//  printf("OnModuleInstantiate, assertions: %i\n", import_assertions.->.Length());
-  Isolate* isolate = v8::Isolate::GetCurrent();
-  String::Utf8Value str(isolate, specifier);
-  Local<Function> callback = 
-    context->GetEmbedderData(2).As<Function>();
-  Local<Value> argv[1] = { specifier };
-#if LO_V8_CALL_HAS_ISOLATE_OVERLOAD
-  MaybeLocal<Value> result = callback->Call(isolate, context,
-    context->Global(), 1, argv);
-#else
-  MaybeLocal<Value> result = callback->Call(context,
-    context->Global(), 1, argv);
-#endif
-  int identity = result.ToLocalChecked()->Uint32Value(context).ToChecked();
-  std::map<int, Global<Module>> *module_map = static_cast<std::map<int, Global<Module>>*>(isolate->GetData(0));
-  Local<Module> module = (*module_map)[identity].Get(isolate);
-  return module;
+// The module callbacks lo.setModuleCallbacks(on_load, on_instantiate) put in
+// context embedder data slots 1 and 2; empty if they were never set
+static Local<Function> ModuleCallback(Local<Context> context, int slot) {
+  if (context->GetNumberOfEmbedderDataFields() <= (uint32_t)slot) {
+    return Local<Function>();
+  }
+  Local<Value> callback = context->GetEmbedderData(slot);
+  if (!callback->IsFunction()) return Local<Function>();
+  return callback.As<Function>();
 }
 
+static Local<Value> ImportError(Isolate* isolate, Local<String> specifier,
+  const char* reason) {
+  String::Utf8Value spec(isolate, specifier);
+  char message[1024];
+  snprintf(message, sizeof(message), "cannot import \"%s\": %s",
+    *spec ? *spec : "", reason);
+  return Exception::Error(String::NewFromUtf8(isolate, message)
+    .ToLocalChecked());
+}
+
+// V8's resolve callback for static imports, while a module is instantiated.
+// It calls on_instantiate(specifier, referrer_identity), which must return
+// the identity of an already loaded module (lo.loadModule). The importing
+// module's identity lets the callback resolve a relative specifier against
+// its importer. Any failure is a JS exception that fails the instantiation
+// (lo.evaluateModule rethrows it): an empty MaybeLocal with no exception
+// pending, or a crash on a throwing callback, is what this used to do
+// (PLAN.md task 79).
+MaybeLocal<Module> lo::OnModuleInstantiate(Local<Context> context,
+  Local<String> specifier,
+  Local<FixedArray> import_assertions,
+  Local<Module> referrer) {
+  Isolate* isolate = Isolate::GetCurrent();
+  Local<Function> callback = ModuleCallback(context, 2);
+  if (callback.IsEmpty()) {
+    isolate->ThrowException(ImportError(isolate, specifier,
+      "no module callbacks are set (lo.setModuleCallbacks)"));
+    return MaybeLocal<Module>();
+  }
+  Local<Value> argv[2] = { specifier,
+    Integer::New(isolate, referrer->GetIdentityHash()) };
+  Local<Value> result;
+#if LO_V8_CALL_HAS_ISOLATE_OVERLOAD
+  bool called = callback->Call(isolate, context, context->Global(), 2, argv)
+    .ToLocal(&result);
+#else
+  bool called = callback->Call(context, context->Global(), 2, argv)
+    .ToLocal(&result);
+#endif
+  // the callback threw: its exception fails the instantiation
+  if (!called) return MaybeLocal<Module>();
+  if (result->IsNumber()) {
+    int identity = result->Int32Value(context).FromMaybe(0);
+    std::map<int, Global<Module>> *module_map = static_cast<std::map<int, Global<Module>>*>(isolate->GetData(0));
+    // find, not operator[]: an unknown identity must not add an empty entry
+    auto found = module_map->find(identity);
+    if (found != module_map->end()) return found->second.Get(isolate);
+  }
+  isolate->ThrowException(ImportError(isolate, specifier,
+    "the module instantiate callback did not return the identity of a "
+    "loaded module (lo.loadModule)"));
+  return MaybeLocal<Module>();
+}
+
+// V8's callback for import(). It calls on_load(specifier, resource_name) and
+// returns its promise. A callback that throws gives a rejected import()
+// instead of a crash, and a non-promise result resolves the import.
 MaybeLocal<Promise> OnDynamicImport(Local<Context> context,
   Local<Data> host_defined_options, Local<Value> resource_name,
   Local<String> specifier,Local<FixedArray> import_assertions) {
-//  uint64_t start64 = (uint64_t)Local<Integer>::Cast(args[0])->Value();
-//  printf("OnModuleInstantiate, assertions: %i\n", import_assertions->Length());
-  Local<Promise::Resolver> resolver =
-      Promise::Resolver::New(context).ToLocalChecked();
-  MaybeLocal<Promise> promise(resolver->GetPromise());
-  Local<Function> callback = 
-    context->GetEmbedderData(1).As<Function>();
+  Isolate* isolate = Isolate::GetCurrent();
+  Local<Promise::Resolver> resolver;
+  if (!Promise::Resolver::New(context).ToLocal(&resolver)) {
+    return MaybeLocal<Promise>();
+  }
+  Local<Function> callback = ModuleCallback(context, 1);
+  if (callback.IsEmpty()) {
+    resolver->Reject(context, ImportError(isolate, specifier,
+      "no module callbacks are set (lo.setModuleCallbacks)")).Check();
+    return resolver->GetPromise();
+  }
   Local<Value> argv[2] = { specifier, resource_name };
-  MaybeLocal<Value> result = callback->Call(context, 
-    context->Global(), 2, argv);
-  return Local<Promise>::Cast(result.ToLocalChecked());
+  Local<Value> result;
+  TryCatch try_catch(isolate);
+  if (!callback->Call(context, context->Global(), 2, argv).ToLocal(&result)) {
+    if (try_catch.HasTerminated() || !try_catch.HasCaught()) {
+      try_catch.ReThrow();
+      return MaybeLocal<Promise>();
+    }
+    resolver->Reject(context, try_catch.Exception()).Check();
+    return resolver->GetPromise();
+  }
+  if (result->IsPromise()) return result.As<Promise>();
+  resolver->Resolve(context, result).Check();
+  return resolver->GetPromise();
 }
 
 /*
@@ -457,6 +640,50 @@ void onJitEvent (const v8::JitCodeEvent* ev) {
   fprintf(stderr, "onJitEvent %i\n", ev->type);
 }
 
+// lo_start_isolate publishes the isolate it runs in its ctx->isolate, so
+// another thread can terminate it (lo_terminate_isolate). one mutex guards
+// it: it's cleared before Dispose, so terminate never touches a freed isolate
+static std::mutex isolate_ctx_mutex;
+static thread_local struct isolate_context* current_isolate_ctx = nullptr;
+
+static void publish_isolate (Isolate* isolate) {
+  struct isolate_context* ctx = current_isolate_ctx;
+  if (ctx == nullptr) return;
+  std::lock_guard<std::mutex> lock(isolate_ctx_mutex);
+  ctx->isolate = isolate;
+}
+
+// near the heap limit: terminate the isolate instead of letting V8 abort the
+// process, and give it room to unwind (as node's worker resourceLimits do).
+// runs on the isolate's own thread, during a GC
+static size_t near_heap_limit (void* data, size_t current_heap_limit,
+  size_t initial_heap_limit) {
+  struct isolate_context* ctx = (struct isolate_context*)data;
+  std::lock_guard<std::mutex> lock(isolate_ctx_mutex);
+  if (ctx->exit_reason == LO_EXIT_NORMAL) ctx->exit_reason = LO_EXIT_HEAP_LIMIT;
+  ((Isolate*)ctx->isolate)->TerminateExecution();
+  return current_heap_limit + 16 * 1024 * 1024;
+}
+
+static void gc_epilogue (Isolate* isolate, GCType type,
+  GCCallbackFlags flags, void* data) {
+  struct isolate_context* ctx = (struct isolate_context*)data;
+  __atomic_fetch_add(&ctx->gc_count, 1, __ATOMIC_RELAXED);
+}
+
+// requested by lo_isolate_request_stats, runs on the isolate's own thread
+// the next time it checks for interrupts (in JS, not while blocked)
+static void stats_interrupt (Isolate* isolate, void* data) {
+  struct isolate_context* ctx = (struct isolate_context*)data;
+  HeapStatistics stats;
+  isolate->GetHeapStatistics(&stats);
+  ctx->heap_used = stats.used_heap_size();
+  ctx->heap_total = stats.total_heap_size();
+  ctx->heap_max = stats.heap_size_limit();
+  ctx->heap_external = stats.external_memory();
+  __atomic_store_n(&ctx->stats_time, lo::hrtime(), __ATOMIC_RELEASE);
+}
+
 int lo::CreateIsolate(int argc, char** argv, 
   const char* main_src, unsigned int main_len, 
   const char* js, unsigned int js_len, char* buf, int buflen, int fd,
@@ -469,6 +696,28 @@ int lo::CreateIsolate(int argc, char** argv,
 //  create_params.array_buffer_allocator = new lo::SpecialArrayBufferAllocator();
   //create_params.embedder_wrapper_type_index = 0;
   //create_params.embedder_wrapper_object_index = 1;
+  // must match CreateSnapshot's SnapshotCreator external_references
+  // exactly (same array, same order) whenever startup_data is a real
+  // snapshot built with any set - harmless to always set. The blob
+  // doesn't store raw pointers (meaningless across separate process
+  // runs) - it stores indices into this array, resolved back to real
+  // addresses at deserialize time using *this* array. A mismatch here
+  // isn't a crash-on-load - it silently resolves later indices to
+  // garbage, only surfacing the moment that restored object actually
+  // gets touched. Real bug hit and fixed live, not guessed - this only
+  // had lo_external_references, the per-build bindings' own combined
+  // array (added to CreateSnapshot) was never mirrored here. Duplicated
+  // rather than shared for now, same as args/isolate-callbacks above -
+  // refactor later.
+  std::vector<intptr_t> combined_refs;
+  for (const intptr_t* p = lo_external_references; *p; p++) {
+    combined_refs.push_back(*p);
+  }
+  for (const intptr_t* p = combined_binding_external_references(); *p; p++) {
+    combined_refs.push_back(*p);
+  }
+  combined_refs.push_back(0);
+  create_params.external_references = combined_refs.data();
   if (startup_data != NULL) {
     create_params.snapshot_blob = (const v8::StartupData*)startup_data;
   }
@@ -484,7 +733,19 @@ int lo::CreateIsolate(int argc, char** argv,
   create_params.oom_error_callback = OOMErrorcallback;
   //Isolate *isolate = Isolate::Allocate();
   //create_params.code_event_handler = onJitEvent;
+  struct isolate_context* ctx = current_isolate_ctx;
+  if (ctx != nullptr && ctx->heap_limit > 0) {
+    create_params.constraints.set_max_old_generation_size_in_bytes(
+      ctx->heap_limit);
+  }
   Isolate *isolate = Isolate::New(create_params);
+  publish_isolate(isolate);
+  if (ctx != nullptr) {
+    isolate->AddGCEpilogueCallback(gc_epilogue, ctx);
+    if (ctx->heap_limit > 0) {
+      isolate->AddNearHeapLimitCallback(near_heap_limit, ctx);
+    }
+  }
 //  {
 //    v8::Locker locker(isolate);
 //{
@@ -573,79 +834,83 @@ int lo::CreateIsolate(int argc, char** argv,
       NewStringType::kInternalized, strnlen(globalobj, 256)).ToLocalChecked(), 
       runtimeInstance).Check();
     TryCatch try_catch(isolate);
-    Local<PrimitiveArray> opts =
-        PrimitiveArray::New(isolate, lo::HostDefinedOptions::kLength);
-    opts->Set(isolate, lo::HostDefinedOptions::kType, 
-      Number::New(isolate, lo::ScriptType::kModule));
-    ScriptOrigin baseorigin(
-      String::NewFromUtf8(isolate, scriptname, NewStringType::kInternalized, strnlen(scriptname, 1024)).ToLocalChecked(),
-      0, // line offset
-      0,  // column offset
-      false, // is shared cross-origin
-      -1,  // script id
-      Local<Value>(), // source map url
-      false, // is opaque
-      false, // is wasm
-      true,  // is module
-      opts
-    );
-    Local<String> base;
-    if (main_len > 0) {
-      base = String::NewFromUtf8(isolate, main_src, NewStringType::kNormal, 
-        main_len).ToLocalChecked();
-    } else {
-      base = String::NewFromUtf8(isolate, js, NewStringType::kNormal, 
-        js_len).ToLocalChecked();
-    }
-    ScriptCompiler::Source basescript(base, baseorigin);
-    Local<Module> module;
-    if (!ScriptCompiler::CompileModule(isolate, &basescript).ToLocal(&module)) {
-      PrintStackTrace(isolate, try_catch);
-      return 1;
-    }
-/*
-    if (!ScriptCompiler::CompileModule(isolate, &basescript, ScriptCompiler::kConsumeCodeCache).ToLocal(&module)) {
-      PrintStackTrace(isolate, try_catch);
-      return 1;
-    }
-*/
-//    if (!ScriptCompiler::CompileModule(isolate, &basescript, v8::ScriptCompiler::CompileOptions::kConsumeCodeCache).ToLocal(&module)) {
-//      PrintStackTrace(isolate, try_catch);
-//      return 1;
-//    }
-//  v8::ScriptCompiler::CreateCodeCache(module->GetUnboundModuleScript());
-//  v8::ScriptCompiler::CachedData* cache = v8::ScriptCompiler::CreateCodeCache(module->GetUnboundModuleScript());
-//  fprintf(stderr, "source: %i path: %s cache: %i\n", base->Length(), "main", cache->length);
-
-
-    Maybe<bool> ok2 = module->InstantiateModule(context, 
-      lo::OnModuleInstantiate);
-    if (ok2.IsNothing()) {
+    if (startup_data == NULL) {
+      Local<PrimitiveArray> opts =
+          PrimitiveArray::New(isolate, lo::HostDefinedOptions::kLength);
+      opts->Set(isolate, lo::HostDefinedOptions::kType,
+        Number::New(isolate, lo::ScriptType::kModule));
+      ScriptOrigin baseorigin(
+        String::NewFromUtf8(isolate, scriptname, NewStringType::kInternalized, strnlen(scriptname, 1024)).ToLocalChecked(),
+        0, // line offset
+        0,  // column offset
+        false, // is shared cross-origin
+        -1,  // script id
+        Local<Value>(), // source map url
+        false, // is opaque
+        false, // is wasm
+        true,  // is module
+        opts
+      );
+      Local<String> base;
+      if (main_len > 0) {
+        base = String::NewFromUtf8(isolate, main_src, NewStringType::kNormal,
+          main_len).ToLocalChecked();
+      } else {
+        base = String::NewFromUtf8(isolate, js, NewStringType::kNormal,
+          js_len).ToLocalChecked();
+      }
+      ScriptCompiler::Source basescript(base, baseorigin);
+      Local<Module> module;
+      if (!ScriptCompiler::CompileModule(isolate, &basescript).ToLocal(&module)) {
+        PrintStackTrace(isolate, try_catch);
+        return 1;
+      }
+      Maybe<bool> ok2 = module->InstantiateModule(context,
+        lo::OnModuleInstantiate);
+      if (ok2.IsNothing()) {
+        if (try_catch.HasCaught() && !try_catch.HasTerminated()) {
+          try_catch.ReThrow();
+        }
+        // TODO: cleanup before return
+        return 1;
+      }
+      errno = 0;
+      // empty when execution was terminated (lo_terminate_isolate)
+      MaybeLocal<Value> evaluated = module->Evaluate(context);
+      (void)evaluated;
       if (try_catch.HasCaught() && !try_catch.HasTerminated()) {
         try_catch.ReThrow();
+        return 1;
       }
-      // TODO: cleanup before return
-      return 1;
     }
-/*
-    ScriptCompiler::CachedData* cache = ScriptCompiler::CreateCodeCache(module->GetUnboundModuleScript());
-    fprintf(stderr, "%i\n", cache->length);
-    int fd = open("script.data", O_WRONLY | O_CREAT, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
-    int bytes = write(fd, cache->data, cache->length);
-    if (bytes < cache->length) {
-      fprintf(stderr, "error\n");
+    // Call the same well-known entry point either way - whether the
+    // module was just freshly compiled/evaluated above, or (startup_data
+    // != NULL) already sat fully evaluated in a restored snapshot
+    // context. globalThis.snapshotEntry, by convention, for this first
+    // pass (PLAN.md task 64). Deliberately unconditional: a script using
+    // this convention must behave identically whether or not it was
+    // actually loaded from a snapshot - the alternative (only calling it
+    // in the snapshot branch) means the exact same source silently does
+    // nothing when built without a snapshot, which is surprising rather
+    // than a real design choice.
+    {
+      Local<Value> entryVal;
+      if (globalInstance->Get(context, String::NewFromUtf8Literal(isolate,
+          "snapshotEntry", NewStringType::kInternalized)).ToLocal(&entryVal) &&
+          entryVal->IsFunction()) {
+        Local<Function> entry = Local<Function>::Cast(entryVal);
+        MaybeLocal<Value> result = entry->Call(context, globalInstance, 0,
+          nullptr);
+        if (result.IsEmpty()) {
+          if (try_catch.HasCaught() && !try_catch.HasTerminated()) {
+            try_catch.ReThrow();
+          }
+          return 1;
+        }
+      }
     }
-    close(fd);
-*/
-
-    errno = 0;
-    module->Evaluate(context).ToLocalChecked();
-    if (try_catch.HasCaught() && !try_catch.HasTerminated()) {
-      try_catch.ReThrow();
-      return 1;
-    }
-    if (onexit == 1) {
-      Local<Value> func = globalInstance->Get(context, 
+    if (onexit == 1 && !isolate->IsExecutionTerminating()) {
+      Local<Value> func = globalInstance->Get(context,
         String::NewFromUtf8Literal(isolate, "onExit", 
           NewStringType::kNormal)).ToLocalChecked();
       if (func->IsFunction()) {
@@ -672,6 +937,7 @@ int lo::CreateIsolate(int argc, char** argv,
     if (cleanup == 1) {
 //      uint64_t* ptr = (uint64_t*)startup_data;
 //      *ptr = (uint64_t)isolate;
+      publish_isolate(nullptr);
       cleanupIsolate(isolate);
       delete create_params.array_buffer_allocator;
 //      isolate = nullptr;
@@ -686,6 +952,284 @@ int lo::CreateIsolate(int argc, char** argv, const char* main_src,
   int onexit, void* startup_data) {
   return CreateIsolate(argc, argv, main_src, main_len, NULL, 0, NULL, 0, 0, 
     start, globalobj, "main.js", cleanup, onexit, startup_data);
+}
+
+// builds a V8 startup snapshot: runs main_src (definitions only - no
+// per-invocation args/workerSource/addresses/timing) to completion in a
+// dedicated isolate that SnapshotCreator owns outright, then serializes
+// the resulting heap/context to out_path. See PLAN.md task 64.
+//
+// Deliberately does NOT call lo::Init()/attach the RUNTIME (lo.*)
+// object here - confirmed directly against real V8 source
+// (src/api/api.cc:1344-1361) that any FunctionTemplate with a
+// SET_FAST_METHOD/SET_FAST_PROP-style CFunction overload gets wrapped
+// in i::Managed<i::CFunctionWithSignature>, V8's mechanism for an
+// embedder-owned shared_ptr kept alive via a global handle - which has
+// no serialization support at all (confirmed empirically first: a
+// snapshot including lo::Init()'s runtime object fails
+// CheckGlobalAndEternalHandles with exactly as many unserialized
+// <Foreign> handles as lo::Init() has fast-call sites, completely
+// unaffected by any external_references fix, since that check is a
+// different V8 mechanism entirely - global handles vs. resolving
+// pointers referenced from serialized objects). Not fixable from the
+// embedder side. Since main_src only *references* lo.* lazily inside
+// function bodies (never at top-level, so nothing needs it to exist
+// yet at snapshot-build time) and CreateIsolate already
+// unconditionally rebuilds+attaches the real runtime object before
+// ever reaching the snapshot-vs-fresh branch below, omitting it here
+// is correct, not a workaround - matches Node.js's own snapshot
+// support, which requires the same explicit external-reference
+// registration for every native binding (src/node_external_reference.h,
+// src/node_snapshotable.cc's ValidateBindings), and could only work
+// for CFunction-fast-call-shaped bindings at all with a per-binding
+// registration convention already in the same category as this one.
+// PLAN.md task 66 - was hardcoded to `core` specifically for this
+// experiment, same as the hardcoded lo::Init(isolate, runtime) call
+// below it. Fixed 2026-08-27 (PLAN.md task 72): real bug, not
+// hypothetical - runtime/zero-snap.config.js's bindings=[] hit an
+// undefined-symbol link failure on this exact hardcoding, reproduced
+// directly. combined_binding_external_references() (generated in
+// main.h, lib/build.js) now looks this up per binding the runtime
+// actually declares, same list register_builtins() already uses.
+
+// Builds the blob in memory: V8 allocates blob.data with new char[], the
+// caller owns it (delete[]). Returns { nullptr, 0 } on failure, after
+// printing the error.
+v8::StartupData lo::CreateSnapshotBlob(const char* main_src,
+  unsigned int main_len, int keep_code, int argc, char** argv) {
+  const v8::StartupData failed = { nullptr, 0 };
+  // lo_external_references[] alone isn't enough once any linked-in
+  // binding also has its own callbacks that might end up in the frozen
+  // graph - concatenate every binding's external references into one
+  // combined, null-terminated array. Must outlive the SnapshotCreator
+  // construction below, hence a function-local std::vector rather than
+  // a temporary.
+  std::vector<intptr_t> combined_refs;
+  for (const intptr_t* p = lo_external_references; *p; p++) {
+    combined_refs.push_back(*p);
+  }
+  for (const intptr_t* p = combined_binding_external_references(); *p; p++) {
+    combined_refs.push_back(*p);
+  }
+  combined_refs.push_back(0);
+
+  Isolate::CreateParams create_params;
+  create_params.array_buffer_allocator =
+    ArrayBuffer::Allocator::NewDefaultAllocator();
+  create_params.external_references = combined_refs.data();
+  v8::SnapshotCreator creator(create_params);
+  Isolate *isolate = creator.GetIsolate();
+  {
+    Isolate::Scope isolate_scope(isolate);
+    HandleScope handle_scope(isolate);
+
+    // Same isolate-level callbacks CreateIsolate always sets - missing
+    // SetHostImportModuleDynamicallyCallback in particular is a likely
+    // cause of a bare "Not supported" from V8 itself the moment
+    // anything hits a dynamic import() with no callback registered to
+    // handle it. Duplicated rather than shared, same as the args/argv
+    // block below - refactor later.
+    isolate->SetCaptureStackTraceForUncaughtExceptions(true, 1000,
+      StackTrace::kDetailed);
+    isolate->SetPromiseRejectCallback(PromiseRejectCallback);
+    isolate->SetHostImportModuleDynamicallyCallback(OnDynamicImport);
+
+    std::map<int, Global<Module>> module_map;
+    isolate->SetData(0, &module_map);
+
+    Local<ObjectTemplate> global = ObjectTemplate::New(isolate);
+    Local<ObjectTemplate> runtime = ObjectTemplate::New(isolate);
+    lo::InitSnapshot(isolate, runtime);
+
+    Local<Context> context = Context::New(isolate, NULL, global);
+    Context::Scope context_scope(context);
+    Local<Object> globalInstance = context->Global();
+    globalInstance->Set(context, String::NewFromUtf8Literal(isolate,
+      "global", NewStringType::kInternalized), globalInstance).Check();
+
+    Local<Object> runtimeInstance = runtime->NewInstance(context).ToLocalChecked();
+
+    // Only ever true here - lo::Init()/runtimeInstance get rebuilt fresh
+    // on every real invocation via CreateIsolate regardless of snapshot
+    // use (PLAN.md task 64/66), and that path never sets this, so it's
+    // undefined (falsy) at real runtime automatically, no explicit reset
+    // needed. Lets main.js (or any loaded module) detect "am I running
+    // during the snapshot build pass" and skip real dispatch/side effects
+    // - same convention as Node's own v8.startupSnapshot.isBuildingSnapshot().
+    runtimeInstance->Set(context, String::NewFromUtf8Literal(isolate,
+      "isBuildingSnapshot", NewStringType::kInternalized),
+      Boolean::New(isolate, true)).Check();
+
+    // Same fields CreateIsolate always sets fresh, from real argc/argv,
+    // on every real invocation regardless of snapshot use - duplicated
+    // here rather than shared, since this build-time argv/argc (whatever
+    // main.cc's own --build-snapshot invocation happened to be called
+    // with) is only ever used to get main.js's bootstrap dispatch logic
+    // (args.length checks etc.) past a crash during this one-off build
+    // pass. CreateIsolate's own unconditional re-set of these same
+    // fields on every real invocation - snapshot-loaded or not - means
+    // this build-time value never leaks into real usage; refactor to
+    // share this with CreateIsolate later instead of duplicating.
+    Local<Array> arguments = Array::New(isolate);
+    for (int i = 0; i < argc; i++) {
+      arguments->Set(context, i, String::NewFromUtf8(isolate, argv[i],
+        NewStringType::kNormal, strlen(argv[i])).ToLocalChecked()).Check();
+    }
+    runtimeInstance->Set(context, String::NewFromUtf8Literal(isolate, "args",
+      NewStringType::kInternalized), arguments).Check();
+    runtimeInstance->Set(context, String::NewFromUtf8Literal(isolate, "argv",
+      NewStringType::kInternalized),
+      Number::New(isolate, (uint64_t)argv)).Check();
+    runtimeInstance->Set(context, String::NewFromUtf8Literal(isolate, "argc",
+      NewStringType::kInternalized),
+      Number::New(isolate, argc)).Check();
+
+    globalInstance->Set(context, String::NewFromUtf8(isolate, "lo",
+      NewStringType::kInternalized, 2).ToLocalChecked(),
+      runtimeInstance).Check();
+
+    TryCatch try_catch(isolate);
+    Local<PrimitiveArray> opts =
+        PrimitiveArray::New(isolate, lo::HostDefinedOptions::kLength);
+    opts->Set(isolate, lo::HostDefinedOptions::kType,
+      Number::New(isolate, lo::ScriptType::kModule));
+    ScriptOrigin baseorigin(
+      String::NewFromUtf8Literal(isolate, "snapshot"),
+      0, 0, false, -1, Local<Value>(), false, false, true, opts);
+    Local<String> src = String::NewFromUtf8(isolate, main_src,
+      NewStringType::kNormal, main_len).ToLocalChecked();
+    ScriptCompiler::Source basescript(src, baseorigin);
+    Local<Module> module;
+    if (!ScriptCompiler::CompileModule(isolate, &basescript).ToLocal(&module)) {
+      lo::PrintStackTrace(isolate, try_catch);
+      return failed;
+    }
+    Maybe<bool> ok = module->InstantiateModule(context,
+      lo::OnModuleInstantiate);
+    if (ok.IsNothing()) {
+      if (try_catch.HasCaught() && !try_catch.HasTerminated()) {
+        lo::PrintStackTrace(isolate, try_catch);
+      }
+      return failed;
+    }
+    if (module->Evaluate(context).IsEmpty()) {
+      if (try_catch.HasCaught() && !try_catch.HasTerminated()) {
+        lo::PrintStackTrace(isolate, try_catch);
+      }
+      return failed;
+    }
+    // Module::Evaluate() returns a completion *promise*, not a settled
+    // value (true since top-level await landed in V8) - the code above
+    // only checked whether the call itself threw synchronously, never
+    // whether that promise (or any promise from a dynamic import() this
+    // pass triggered via lo::OnDynamicImport) actually resolved. Without
+    // draining the microtask queue here, anything not already
+    // synchronously settled gets frozen mid-flight into the blob - a
+    // pending promise and an unfired .then() continuation, not the
+    // value real code would expect post-restore. v8-isolate.h's own doc
+    // comment for PerformMicrotaskCheckpoint() says it "[r]uns the
+    // default MicrotaskQueue until it gets empty" - one call already
+    // accounts for microtasks enqueued while draining, so this loop is
+    // defensive (harmless no-op once the queue is empty) rather than
+    // strictly required for the common case, but guards against any
+    // multi-round resolution chain (e.g. a resolved dynamic import's
+    // continuation itself issuing another import) without needing an
+    // API to query "is the queue really empty" first.
+    // Real, known limitation, not fixed here: PerformMicrotaskCheckpoint()'s
+    // own doc comment says "[a]ny exceptions thrown by microtask callbacks
+    // are swallowed" - a rejected promise with no .catch() during this pass
+    // (e.g. a dynamic import() of a nonexistent file) fails silently, not
+    // via try_catch the way every other error path in this function does.
+    // A follow-up isolate->HasPendingException()-style check right after
+    // this loop would be needed to surface that case loudly instead of
+    // producing a blob with a quietly-broken module - not added here since
+    // it wasn't asked for and needs its own verification.
+    for (int i = 0; i < 10; i++) {
+      isolate->PerformMicrotaskCheckpoint();
+    }
+    creator.SetDefaultContext(context);
+  }
+  // CreateBlob() must not be called from within a handle scope - the
+  // block above has already closed.
+  v8::StartupData blob = creator.CreateBlob(
+    keep_code ? v8::SnapshotCreator::FunctionCodeHandling::kKeep
+              : v8::SnapshotCreator::FunctionCodeHandling::kClear);
+  if (blob.data == nullptr) {
+    fprintf(stderr, "lo: snapshot creation failed\n");
+    return failed;
+  }
+  return blob;
+}
+
+// Builds the blob (CreateSnapshotBlob) and writes it to out_path.
+int lo::CreateSnapshot(const char* main_src, unsigned int main_len,
+  const char* out_path, int keep_code, int argc, char** argv) {
+  v8::StartupData blob = lo::CreateSnapshotBlob(main_src, main_len, keep_code,
+    argc, argv);
+  if (blob.data == nullptr) return 1;
+  // stdio rather than open()/write(): the POSIX calls and S_I* modes don't
+  // exist on Windows. "wb" stops CRLF translation. The Microsoft CRT marks
+  // fopen deprecated (an error under -Werror), so Windows uses fopen_s.
+  FILE* out = nullptr;
+#ifdef _WIN32
+  if (fopen_s(&out, out_path, "wb") != 0) out = nullptr;
+#else
+  out = fopen(out_path, "wb");
+#endif
+  if (out == nullptr) {
+    fprintf(stderr, "lo: unable to open %s for writing\n", out_path);
+    delete[] blob.data;
+    return 1;
+  }
+  size_t written = fwrite(blob.data, 1, blob.raw_size, out);
+  int close_err = fclose(out);
+  delete[] blob.data;
+  if (written < (size_t)blob.raw_size || close_err != 0) {
+    fprintf(stderr, "lo: short write to %s\n", out_path);
+    return 1;
+  }
+  return 0;
+}
+
+
+// lo.create_snapshot(source, path, keep_code = 0) -> 0 on success: run source
+// (an ES module) once in a throwaway isolate and write a V8 startup snapshot of
+// the result to path, e.g. for isolates started with Worker.snapshot. Same
+// binary, so the same external references, at build and restore time
+void lo::CreateSnapshotJS(const FunctionCallbackInfo<Value> &args) {
+  Isolate* isolate = args.GetIsolate();
+  String::Utf8Value source(isolate, args[0]);
+  String::Utf8Value path(isolate, args[1]);
+  int keep_code = 0;
+  if (args.Length() > 2) {
+    keep_code = args[2]->Int32Value(isolate->GetCurrentContext()).FromMaybe(0);
+  }
+  char* argv[1] = { (char*)"snapshot" };
+  int rc = lo::CreateSnapshot(*source, source.length(), *path, keep_code, 1,
+    argv);
+  args.GetReturnValue().Set(Integer::New(isolate, rc));
+}
+
+// lo.create_snapshot_mem(source, size, keep_code = 0) -> address of the blob,
+// 0 on failure. Same as create_snapshot but the blob stays in memory: size is
+// a Uint32Array(1) that gets the blob's length. The caller owns the memory
+// (allocated by V8 with new char[]) and must keep it alive while any isolate
+// is created from it.
+void lo::CreateSnapshotMem(const FunctionCallbackInfo<Value> &args) {
+  Isolate* isolate = args.GetIsolate();
+  String::Utf8Value source(isolate, args[0]);
+  Local<Uint32Array> size = args[1].As<Uint32Array>();
+  int keep_code = 0;
+  if (args.Length() > 2) {
+    keep_code = args[2]->Int32Value(isolate->GetCurrentContext()).FromMaybe(0);
+  }
+  char* argv[1] = { (char*)"snapshot" };
+  v8::StartupData blob = lo::CreateSnapshotBlob(*source, source.length(),
+    keep_code, 1, argv);
+  uint32_t* out = reinterpret_cast<uint32_t*>(
+    static_cast<char*>(size->Buffer()->Data()) + size->ByteOffset());
+  out[0] = blob.data == nullptr ? 0 : (uint32_t)blob.raw_size;
+  args.GetReturnValue().Set(Number::New(isolate, (double)(uint64_t)blob.data));
 }
 
 // TODO: in libraries, the init code is very slow and it never frees the
@@ -749,9 +1293,8 @@ void lo::RunMicroTasks(const FunctionCallbackInfo<Value> &args) {
 }
 
 void lo::PumpMessageLoop(const FunctionCallbackInfo<Value> &args) {
-//  Isolate* isolate = args.GetIsolate();
-//  v8::platform::PumpMessageLoop(default_platform, isolate, v8::platform::MessageLoopBehavior::kDoNotWait);
-
+  Isolate* isolate = args.GetIsolate();
+  v8::platform::PumpMessageLoop(platform.get(), isolate, v8::platform::MessageLoopBehavior::kDoNotWait);
 }
 
 void lo::NextTick(const FunctionCallbackInfo<Value>& args) {
@@ -790,10 +1333,22 @@ static void ModuleNamespace(const FunctionCallbackInfo<Value> &args) {
 void lo::EvaluateModule(const FunctionCallbackInfo<Value> &args) {
   Isolate* isolate = args.GetIsolate();
   Local<Context> context = isolate->GetCurrentContext();
-  int identity = Local<Integer>::Cast(args[0])->Value();
+  if (!args[0]->IsNumber()) {
+    isolate->ThrowException(Exception::TypeError(String::NewFromUtf8Literal(
+      isolate, "evaluateModule: expected a module identity (lo.loadModule)")));
+    return;
+  }
+  int identity = args[0]->Int32Value(context).FromMaybe(0);
 
   std::map<int, Global<Module>> *module_map = static_cast<std::map<int, Global<Module>>*>(isolate->GetData(0));
-  Local<Module> module = (*module_map)[identity].Get(isolate);
+  // find, not operator[]: an unknown identity must not add an empty entry
+  auto found = module_map->find(identity);
+  if (found == module_map->end()) {
+    isolate->ThrowException(Exception::Error(String::NewFromUtf8Literal(
+      isolate, "evaluateModule: no loaded module has this identity")));
+    return;
+  }
+  Local<Module> module = found->second.Get(isolate);
   Module::Status status = module->GetStatus();
   // only reachable from the module's own synchronous evaluation (e.g. it
   // imports itself); V8 CHECK-fails on Evaluate() in this state
@@ -803,10 +1358,25 @@ void lo::EvaluateModule(const FunctionCallbackInfo<Value> &args) {
     return;
   }
   if (status == Module::kUninstantiated) {
-    Maybe<bool> result = module->InstantiateModule(context,
-      lo::OnModuleInstantiate);
-    if (result.IsNothing()) {
-      printf("\nCan't instantiate module.\n");
+    // a failed instantiation leaves an exception pending (an import that
+    // didn't resolve, from lo::OnModuleInstantiate, or V8's own, e.g. a
+    // missing export): rethrow it to the caller
+    bool instantiated;
+    bool caught;
+    {
+      TryCatch try_catch(isolate);
+      instantiated = module->InstantiateModule(context,
+        lo::OnModuleInstantiate).FromMaybe(false);
+      caught = try_catch.HasCaught();
+      if (!instantiated && caught && !try_catch.HasTerminated()) {
+        try_catch.ReThrow();
+      }
+    }
+    if (!instantiated) {
+      if (!caught) {
+        isolate->ThrowException(Exception::Error(String::NewFromUtf8Literal(
+          isolate, "evaluateModule: the module could not be instantiated")));
+      }
       return;
     }
   }
@@ -860,6 +1430,7 @@ void lo::UnloadModule(const FunctionCallbackInfo<Value> &args) {
   (*module_map).erase(identity);
 }
 
+/*
 void lo::LoadModule(const FunctionCallbackInfo<Value> &args) {
   Isolate *isolate = args.GetIsolate();
   Local<Context> context = isolate->GetCurrentContext();
@@ -939,11 +1510,10 @@ void lo::LoadModule(const FunctionCallbackInfo<Value> &args) {
   if (args.Length() == 2) {
     v8::ScriptCompiler::CreateCodeCache(module->GetUnboundModuleScript());
     v8::ScriptCompiler::CachedData* cache = v8::ScriptCompiler::CreateCodeCache(module->GetUnboundModuleScript());
-/*
-    std::unique_ptr<BackingStore> backing = ArrayBuffer::NewBackingStore(
-        (void*)cache->data, cache->length, v8::BackingStore::EmptyDeleter, nullptr);
-    Local<ArrayBuffer> ab = ArrayBuffer::New(isolate, std::move(backing));
-*/
+//    std::unique_ptr<BackingStore> backing = ArrayBuffer::NewBackingStore(
+//        (void*)cache->data, cache->length, v8::BackingStore::EmptyDeleter, nullptr);
+//    Local<ArrayBuffer> ab = ArrayBuffer::New(isolate, std::move(backing));
+
     Local<ObjectTemplate> tpl = ObjectTemplate::New(isolate);
     tpl->SetInternalFieldCount(2);
     Local<Object> d = tpl->NewInstance(context).ToLocalChecked();
@@ -958,6 +1528,84 @@ void lo::LoadModule(const FunctionCallbackInfo<Value> &args) {
     data->Set(context, String::NewFromUtf8(isolate, "cache")
       .ToLocalChecked(), d).Check();
   }
+  Local<Array> requests = Array::New(isolate);
+  Local<FixedArray> module_requests = module->GetModuleRequests();
+  int length = module_requests->Length();
+  for (int i = 0; i < length; ++i) {
+#if LO_V8_FIXEDARRAY_GET_NO_CONTEXT
+    Local<ModuleRequest> module_request =
+        module_requests->Get(i).As<ModuleRequest>();
+#else
+    Local<ModuleRequest> module_request =
+        module_requests->Get(context, i).As<ModuleRequest>();
+#endif
+    requests->Set(context, i, module_request->GetSpecifier()).Check();
+  }
+  std::map<int, Global<Module>> *module_map = static_cast<std::map<int, Global<Module>>*>(isolate->GetData(0));
+
+  (*module_map).insert(std::make_pair(module->GetIdentityHash(), 
+    Global<Module>(isolate, module)));
+  data->Set(context, String::NewFromUtf8(isolate, "requests")
+    .ToLocalChecked(), requests).Check();
+  data->Set(context, String::NewFromUtf8(isolate, "isSourceTextModule")
+    .ToLocalChecked(), Boolean::New(isolate, module->IsSourceTextModule()))
+    .Check();
+  data->Set(context, String::NewFromUtf8(isolate, "status")
+    .ToLocalChecked(), Integer::New(isolate, module->GetStatus()))
+    .Check();
+  data->Set(context, String::NewFromUtf8(isolate, "specifier")
+    .ToLocalChecked(), path).Check();
+  data->Set(context, String::NewFromUtf8(isolate, "src")
+    .ToLocalChecked(), source).Check();
+  data->Set(context, String::NewFromUtf8(isolate, "identity")
+    .ToLocalChecked(), Integer::New(isolate, module->GetIdentityHash()))
+    .Check();
+  data->Set(context, String::NewFromUtf8(isolate, "scriptId")
+    .ToLocalChecked(), Integer::New(isolate, module->ScriptId())).Check();
+  args.GetReturnValue().Set(data);
+}
+*/
+
+void lo::LoadModule(const FunctionCallbackInfo<Value> &args) {
+  Isolate *isolate = args.GetIsolate();
+  Local<Context> context = isolate->GetCurrentContext();
+  if (!args[0]->IsString()) {
+    isolate->ThrowException(Exception::TypeError(String::NewFromUtf8Literal(
+      isolate, "loadModule: source must be a string (got null/non-string - "
+        "the module was likely not found/embedded)")));
+    return;
+  }
+  TryCatch try_catch(isolate);
+  Local<String> source = args[0].As<String>();
+  Local<String> path = args[1].As<String>();
+  Local<PrimitiveArray> opts =
+      PrimitiveArray::New(isolate, lo::HostDefinedOptions::kLength);
+  opts->Set(isolate, lo::HostDefinedOptions::kType,
+                            Number::New(isolate, lo::ScriptType::kModule));
+  ScriptOrigin baseorigin(
+    path, // resource name
+    0, // line offset
+    0,  // column offset
+    false, // is shared cross-origin
+    -1,  // script id
+    Local<Value>(), // source map url
+    false, // is opaque
+    false, // is wasm
+    true, // is module
+    opts);
+  Local<Module> module;
+  ScriptCompiler::Source base(source, baseorigin);
+  bool ok = ScriptCompiler::CompileModule(isolate, &base).ToLocal(&module);
+  if (!ok) {
+    String::Utf8Value path(args.GetIsolate(), args[1]);
+    fprintf(stderr, "Error compiling %s\n", *path);
+    if (try_catch.HasCaught() && !try_catch.HasTerminated()) {
+      try_catch.ReThrow();
+    }
+    return;
+  }
+  Local<ObjectTemplate> tpl = ObjectTemplate::New(isolate);
+  Local<Object> data = tpl->NewInstance(context).ToLocalChecked();
   Local<Array> requests = Array::New(isolate);
   Local<FixedArray> module_requests = module->GetModuleRequests();
   int length = module_requests->Length();
@@ -1257,6 +1905,115 @@ void lo::UnWrapMemory(const FunctionCallbackInfo<Value> &args) {
   // todo: return pointer here so we don't need to get it before
 }
 
+// a serialized value, owned by native code so it can be handed to another
+// isolate by address. like d8's SerializationData: the bytes, plus whatever
+// must stay alive until the receiver has deserialized it
+struct lo_message {
+  uint8_t* data = nullptr;
+  size_t size = 0;
+  std::vector<std::shared_ptr<BackingStore>> shared_array_buffers;
+  std::optional<SharedValueConveyor> conveyor;
+};
+
+class MessageSerializer : public ValueSerializer::Delegate {
+ public:
+  MessageSerializer(Isolate* isolate, lo_message* message)
+    : isolate_(isolate), message_(message) {}
+
+  void ThrowDataCloneError(Local<String> message) override {
+    isolate_->ThrowException(Exception::Error(message));
+  }
+
+  Maybe<uint32_t> GetSharedArrayBufferId(Isolate* isolate,
+    Local<SharedArrayBuffer> sab) override {
+    std::shared_ptr<BackingStore> store = sab->GetBackingStore();
+    auto& stores = message_->shared_array_buffers;
+    for (size_t i = 0; i < stores.size(); i++) {
+      if (stores[i] == store) return Just<uint32_t>(i);
+    }
+    stores.push_back(store);
+    return Just<uint32_t>(stores.size() - 1);
+  }
+
+  bool AdoptSharedValueConveyor(Isolate* isolate,
+    SharedValueConveyor&& conveyor) override {
+    message_->conveyor.emplace(std::move(conveyor));
+    return true;
+  }
+
+ private:
+  Isolate* isolate_;
+  lo_message* message_;
+};
+
+class MessageDeserializer : public ValueDeserializer::Delegate {
+ public:
+  explicit MessageDeserializer(lo_message* message) : message_(message) {}
+
+  MaybeLocal<SharedArrayBuffer> GetSharedArrayBufferFromId(Isolate* isolate,
+    uint32_t id) override {
+    if (id >= message_->shared_array_buffers.size()) return {};
+    return SharedArrayBuffer::New(isolate, message_->shared_array_buffers[id]);
+  }
+
+  const SharedValueConveyor* GetSharedValueConveyor(Isolate* isolate) override {
+    return message_->conveyor ? &*message_->conveyor : nullptr;
+  }
+
+ private:
+  lo_message* message_;
+};
+
+// lo.serialize(value) -> address of a native message
+void lo::Serialize(const FunctionCallbackInfo<Value> &args) {
+  Isolate* isolate = args.GetIsolate();
+  Local<Context> context = isolate->GetCurrentContext();
+  lo_message* message = new lo_message();
+  MessageSerializer delegate(isolate, message);
+  ValueSerializer serializer(isolate, &delegate);
+  serializer.WriteHeader();
+  if (serializer.WriteValue(context, args[0]).IsNothing()) {
+    delete message;
+    return;
+  }
+  std::pair<uint8_t*, size_t> buf = serializer.Release();
+  message->data = buf.first;
+  message->size = buf.second;
+  args.GetReturnValue().Set(Number::New(isolate, (double)(uint64_t)message));
+}
+
+// lo.deserialize(address) -> value. the message stays valid until freed
+void lo::Deserialize(const FunctionCallbackInfo<Value> &args) {
+  Isolate* isolate = args.GetIsolate();
+  Local<Context> context = isolate->GetCurrentContext();
+  lo_message* message = reinterpret_cast<lo_message*>(
+    (uint64_t)Local<Number>::Cast(args[0])->Value());
+  MessageDeserializer delegate(message);
+  ValueDeserializer deserializer(isolate, message->data, message->size,
+    &delegate);
+  if (deserializer.ReadHeader(context).IsNothing()) return;
+  Local<Value> value;
+  if (deserializer.ReadValue(context).ToLocal(&value)) {
+    args.GetReturnValue().Set(value);
+  }
+}
+
+// lo.free_message(address)
+void lo::FreeMessage(const FunctionCallbackInfo<Value> &args) {
+  lo_message* message = reinterpret_cast<lo_message*>(
+    (uint64_t)Local<Number>::Cast(args[0])->Value());
+  free(message->data);
+  delete message;
+}
+
+// lo.message_size(address) -> size of the serialized bytes
+void lo::MessageSize(const FunctionCallbackInfo<Value> &args) {
+  lo_message* message = reinterpret_cast<lo_message*>(
+    (uint64_t)Local<Number>::Cast(args[0])->Value());
+  args.GetReturnValue().Set(Number::New(args.GetIsolate(),
+    (double)message->size));
+}
+
 void lo::SetFlags(const FunctionCallbackInfo<Value> &args) {
   String::Utf8Value flags(args.GetIsolate(), args[0]);
   //V8::SetFlagsFromString(*flags, static_cast<size_t>(flags.length()));
@@ -1502,40 +2259,51 @@ void lo::RunScript(const FunctionCallbackInfo<Value> &args) {
   args.GetReturnValue().Set(result.ToLocalChecked());
 }
 
+// experiment (PLAN.md task 155): runInNewContext(source, name) compiles and
+// runs a classic script in a brand new context of the calling isolate, then
+// drops the context. In an isolate created from a custom snapshot,
+// Context::New gives a fresh copy of the snapshot's default context. Only a
+// primitive result is returned: an object would keep the context alive.
+void lo::RunInNewContext(const FunctionCallbackInfo<Value> &args) {
+  Isolate *isolate = args.GetIsolate();
+  Local<Value> rv;
+  {
+    v8::EscapableHandleScope scope(isolate);
+    Local<Context> context = Context::New(isolate);
+    if (context.IsEmpty()) return;
+    Context::Scope context_scope(context);
+    TryCatch try_catch(isolate);
+    Local<String> source = args[0].As<String>();
+    Local<String> path = args[1].As<String>();
+    ScriptOrigin origin(path);
+    ScriptCompiler::Source script_source(source, origin);
+    Local<Script> script;
+    if (!ScriptCompiler::Compile(context, &script_source).ToLocal(&script)) {
+      if (try_catch.HasCaught() && !try_catch.HasTerminated()) {
+        try_catch.ReThrow();
+      }
+      return;
+    }
+    MaybeLocal<Value> result = script->Run(context);
+    if (try_catch.HasCaught() && !try_catch.HasTerminated()) {
+      try_catch.ReThrow();
+      return;
+    }
+    if (!result.ToLocal(&rv) || !rv->IsPrimitive()) rv = v8::Undefined(isolate);
+    rv = scope.Escape(rv);
+  }
+  isolate->ContextDisposedNotification(v8::ContextDependants::kNoDependants);
+  args.GetReturnValue().Set(rv);
+}
+
 void lo::Os(const FunctionCallbackInfo<Value> &args) {
-#ifdef __MACH__
   args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"mac", NewStringType::kInternalized).ToLocalChecked());
-#elif defined(_WIN64)
-  args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"win", NewStringType::kInternalized).ToLocalChecked());
-#else
-  args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"linux", NewStringType::kInternalized).ToLocalChecked());
-#endif
+    (uint8_t*)LO_OS, NewStringType::kInternalized).ToLocalChecked());
 }
 
 void lo::Arch(const FunctionCallbackInfo<Value> &args) {
-#ifdef __MACH__
-  #ifdef __x86_64__
   args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"x64", NewStringType::kInternalized).ToLocalChecked());
-  #else
-  args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"arm64", NewStringType::kInternalized).ToLocalChecked());
-  #endif
-#elif defined(_WIN64)
-  args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"x64", NewStringType::kInternalized).ToLocalChecked());
-#else
-  #ifdef __x86_64__
-  args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"x64", NewStringType::kInternalized).ToLocalChecked());
-  #else
-  args.GetReturnValue().Set(String::NewFromOneByte(args.GetIsolate(), 
-    (uint8_t*)"arm64", NewStringType::kInternalized).ToLocalChecked());
-  #endif
-#endif
+    (uint8_t*)LO_ARCH, NewStringType::kInternalized).ToLocalChecked());
 }
 
 void lo::Exit(const FunctionCallbackInfo<Value> &args) {
@@ -1602,12 +2370,27 @@ void lo::Setup(
   sigaddset(&set, SIGTERM);
   sigprocmask(SIG_BLOCK, &set, nullptr);
 #endif
-  // create the v8 platform
-  platform =
-    v8::platform::NewDefaultPlatform(v8_threads, 
-      v8::platform::IdleTaskSupport::kDisabled, 
-      v8::platform::InProcessStackDumping::kDisabled, nullptr);
-  V8::InitializePlatform(platform.get());
+  // create the v8 platform. v8_threads == 0 means "no worker thread pool at
+  // all" - a distinct platform impl (NewDefaultPlatform(0, ...) still spins
+  // up one worker thread, it doesn't mean zero) that avoids the
+  // clone()+futex handshake with a worker thread that a short-lived script
+  // never ends up handing work to. V8 requires --single-threaded whenever
+  // this platform is used, or background task posting fails - so force it
+  // in ahead of the caller's own v8flags.
+  if (v8_threads == 0) {
+    platform =
+      v8::platform::NewSingleThreadedDefaultPlatform(
+        v8::platform::IdleTaskSupport::kDisabled,
+        v8::platform::InProcessStackDumping::kDisabled, nullptr);
+    V8::InitializePlatform(platform.get());
+    V8::SetFlagsFromString("--single-threaded");
+  } else {
+    platform =
+      v8::platform::NewDefaultPlatform(v8_threads,
+        v8::platform::IdleTaskSupport::kDisabled,
+        v8::platform::InProcessStackDumping::kDisabled, nullptr);
+    V8::InitializePlatform(platform.get());
+  }
   // set the v8 flags from the internally defined ones
   V8::SetFlagsFromString(v8flags);
   // then any flags specified on command line will override these, if we 
@@ -1619,6 +2402,16 @@ void lo::Setup(
   // times on startup, which we want to avoid. so we need to see if we can
   // find a more efficient way of providing entropy at startup
   V8::SetEntropySource(EntropySource);
+  // Trap-based bounds checks for WebAssembly memory: V8 reserves guard regions
+  // around each wasm memory and catches out-of-bounds accesses with its own
+  // SIGSEGV handler, instead of compiling an explicit bounds check into every
+  // wasm load and store. There is no V8 flag for this (d8's --wasm-trap-handler
+  // is d8's own option); the embedder has to ask, as Node and Chrome do. About
+  // 26% off a SQLite point lookup in wasm (squeel, 2026-11-20). Returns false,
+  // and changes nothing, on builds without WebAssembly or platforms V8 has no
+  // trap handler for. V8's handler only claims faults in wasm code; any other
+  // SIGSEGV still crashes as before.
+  V8::EnableWebAssemblyTrapHandler(true);
   V8::Initialize();
   V8::InitializeICU();
 }
@@ -1672,6 +2465,12 @@ void lo::Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_METHOD(isolate, target, "wrapMemory", WrapMemory);
   SET_METHOD(isolate, target, "wrapMemoryShared", WrapMemoryShared);
   SET_METHOD(isolate, target, "unwrapMemory", UnWrapMemory);
+  SET_METHOD(isolate, target, "serialize", Serialize);
+  SET_METHOD(isolate, target, "deserialize", Deserialize);
+  SET_METHOD(isolate, target, "free_message", FreeMessage);
+  SET_METHOD(isolate, target, "message_size", MessageSize);
+  SET_METHOD(isolate, target, "create_snapshot", CreateSnapshotJS);
+  SET_METHOD(isolate, target, "create_snapshot_mem", CreateSnapshotMem);
 
   // 50% throughput
   SET_METHOD(isolate, target, "getAddress", GetAddress);
@@ -1689,7 +2488,63 @@ void lo::Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_METHOD(isolate, target, "environ", EnvironSlow);
 
   SET_METHOD(isolate, target, "runScript", RunScript);
+  SET_METHOD(isolate, target, "runInNewContext", RunInNewContext);
   SET_METHOD(isolate, target, "registerCallback", RegisterCallback);
+}
+
+void lo::InitSnapshot(Isolate* isolate, Local<ObjectTemplate> target) {
+  Local<ObjectTemplate> version = ObjectTemplate::New(isolate);
+  SET_VALUE(isolate, version, RUNTIME, String::NewFromUtf8Literal(isolate, 
+    VERSION));
+  SET_VALUE(isolate, version, "v8", String::NewFromUtf8(isolate, 
+    V8::GetVersion()).ToLocalChecked());
+  SET_MODULE(isolate, target, "version", version);
+  SET_METHOD(isolate, target, "print", Print);
+  SET_METHOD(isolate, target, "nextTick", NextTick);
+  SET_METHOD(isolate, target, "runMicroTasks", RunMicroTasks);
+  SET_METHOD(isolate, target, "pumpMessageLoop", PumpMessageLoop);
+  SET_METHOD(isolate, target, "arch", Arch);
+  SET_METHOD(isolate, target, "os", Os);
+  SET_METHOD(isolate, target, "exit", Exit);
+  SET_METHOD(isolate, target, "builtins", Builtins);
+  SET_METHOD(isolate, target, "builtin", Builtin);
+  SET_METHOD(isolate, target, "libraries", Libraries);
+  SET_METHOD(isolate, target, "library", Library);
+  SET_METHOD(isolate, target, "setModuleCallbacks", SetModuleCallbacks);
+  SET_METHOD(isolate, target, "loadModule", LoadModule);
+  SET_METHOD(isolate, target, "unloadModule", UnloadModule);
+  SET_METHOD(isolate, target, "evaluateModule", EvaluateModule);
+  SET_METHOD(isolate, target, "isolate_start_address", GetIsolateStartAddress);
+  SET_METHOD(isolate, target, "lo_callback_address", GetLoCallbackAddress);
+  SET_METHOD(isolate, target, "latin1Decode", Latin1Decode);
+  SET_METHOD(isolate, target, "utf8Decode", Utf8Decode);
+  SET_METHOD(isolate, target, "utf8Encode", Utf8Encode);
+  SET_METHOD(isolate, target, "latin1Encode", latin1Encode);
+  SET_METHOD(isolate, target, "wrapMemory", WrapMemory);
+  SET_METHOD(isolate, target, "wrapMemoryShared", WrapMemoryShared);
+  SET_METHOD(isolate, target, "unwrapMemory", UnWrapMemory);
+  SET_METHOD(isolate, target, "serialize", Serialize);
+  SET_METHOD(isolate, target, "deserialize", Deserialize);
+  SET_METHOD(isolate, target, "free_message", FreeMessage);
+  SET_METHOD(isolate, target, "message_size", MessageSize);
+  SET_METHOD(isolate, target, "create_snapshot", CreateSnapshotJS);
+  SET_METHOD(isolate, target, "create_snapshot_mem", CreateSnapshotMem);
+  SET_METHOD(isolate, target, "getAddress", GetAddress);
+  SET_METHOD(isolate, target, "setFlags", SetFlags);
+  SET_METHOD(isolate, target, "get_meta", GetMeta);
+  SET_METHOD(isolate, target, "heap_usage", HeapUsage);
+  SET_METHOD(isolate, target, "shm_usage", SharedMemoryUsage);
+  SET_METHOD(isolate, target, "environ", EnvironSlow);
+  SET_METHOD(isolate, target, "runScript", RunScript);
+  SET_METHOD(isolate, target, "runInNewContext", RunInNewContext);
+  SET_METHOD(isolate, target, "registerCallback", RegisterCallback);
+  SET_METHOD(isolate, target, "hrtime", HRTime);
+  SET_METHOD(isolate, target, "utf8EncodeIntoAtOffset", Utf8EncodeIntoAtOffset);
+  SET_METHOD(isolate, target, "utf8Length", Utf8Length);
+  SET_METHOD(isolate, target, "utf8EncodeInto", Utf8EncodeInto);
+  SET_METHOD(isolate, target, "readMemory", ReadMemory);
+  SET_METHOD(isolate, target, "readMemoryAtOffset", ReadMemoryAtOffset);
+  SET_PROP(isolate, target, "errno", GetErrno, SetErrno);
 }
 
 // C/FFI api for managing isolates
@@ -1721,36 +2576,64 @@ void lo_create_isolate_context (int argc, char** argv,
   ctx->argv = argv;
   ctx->argv = (char**)calloc(argc + 1, sizeof(char*));
   for (int i = 0; i < argc; i++) {
-    ctx->argv[i] = (char*)calloc(1, strnlen(argv[i], 4096));
-    memcpy(ctx->argv[i], argv[i], strnlen(argv[i], 4096));
+    ctx->argv[i] = (char*)calloc(1, strnlen(argv[i], 4095) + 1);
+    memcpy(ctx->argv[i], argv[i], strnlen(argv[i], 4095) + 1);
   }
   ctx->argv[argc] = NULL;
-  ctx->main = (char*)calloc(1, main_len);
+  ctx->main = (char*)calloc(1, main_len + 1);
   memcpy(ctx->main, main, main_len);
   ctx->main_len = main_len;
-  ctx->js = (char*)calloc(1, js_len);
+  ctx->js = (char*)calloc(1, js_len + 1);
   memcpy(ctx->js, js, js_len);
   ctx->js_len = js_len;
   ctx->buf = buf;
   ctx->buflen = buflen;
   ctx->fd = fd;
   ctx->start = start;
-  ctx->globalobj = (char*)calloc(1, strnlen(globalobj, 4096));
-  memcpy(ctx->globalobj, globalobj, strnlen(globalobj, 4096));
-  ctx->scriptname = (char*)calloc(1, strnlen(scriptname, 4096));
-  memcpy(ctx->scriptname, scriptname, strnlen(scriptname, 4096));
+  ctx->globalobj = (char*)calloc(1, strnlen(globalobj, 4095) + 1);
+  memcpy(ctx->globalobj, globalobj, strnlen(globalobj, 4095));
+  ctx->scriptname = (char*)calloc(1, strnlen(scriptname, 4095) + 1);
+  memcpy(ctx->scriptname, scriptname, strnlen(scriptname, 4095));
   ctx->cleanup = cleanup;
   ctx->onexit = onexit;
   ctx->startup_data = startup_data;
+  ctx->isolate = NULL;
+  ctx->heap_limit = 0;
+  ctx->exit_reason = LO_EXIT_NORMAL;
 }
 
 // todo: lo_destroy_isolate_context
 void lo_start_isolate (void* ptr) {
   struct isolate_context* ctx = (struct isolate_context*)ptr;
+  // save/restore: an isolate may start another one synchronously
+  struct isolate_context* prev = current_isolate_ctx;
+  current_isolate_ctx = ctx;
+  ctx->exit_reason = LO_EXIT_NORMAL;
+  ctx->gc_count = 0;
+  ctx->stats_time = 0;
+  ctx->heap_used = ctx->heap_total = ctx->heap_max = ctx->heap_external = 0;
   ctx->rc = lo_create_isolate(ctx->argc, ctx->argv, ctx->main, ctx->main_len,
     ctx->js, ctx->js_len, ctx->buf, ctx->buflen, ctx->fd, ctx->start,
-    ctx->globalobj, ctx->scriptname, ctx->cleanup, ctx->onexit, 
+    ctx->globalobj, ctx->scriptname, ctx->cleanup, ctx->onexit,
     ctx->startup_data);
+  // also covers the early returns that skip cleanup
+  publish_isolate(nullptr);
+  current_isolate_ctx = prev;
+}
+
+int lo_terminate_isolate (struct isolate_context* ctx) {
+  std::lock_guard<std::mutex> lock(isolate_ctx_mutex);
+  if (ctx->isolate == nullptr) return -1;
+  if (ctx->exit_reason == LO_EXIT_NORMAL) ctx->exit_reason = LO_EXIT_TERMINATED;
+  ((Isolate*)ctx->isolate)->TerminateExecution();
+  return 0;
+}
+
+int lo_isolate_request_stats (struct isolate_context* ctx) {
+  std::lock_guard<std::mutex> lock(isolate_ctx_mutex);
+  if (ctx->isolate == nullptr) return -1;
+  ((Isolate*)ctx->isolate)->RequestInterrupt(stats_interrupt, ctx);
+  return 0;
 }
 
 void lo_destroy_isolate_context (struct isolate_context* ctx) {

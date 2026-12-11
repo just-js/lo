@@ -1105,6 +1105,25 @@ CTypeInfo rcmadvise = CTypeInfo(CTypeInfo::Type::kInt32);
 CFunctionInfo infomadvise = CFunctionInfo(rcmadvise, 4, cargsmadvise);
 CFunction pFmadvise = CFunction((const void*)&madviseFast, &infomadvise);
 
+int32_t setnsFast(void* p, int32_t p0, int32_t p1);
+CTypeInfo cargssetns[3] = {
+  CTypeInfo(CTypeInfo::Type::kV8Value),
+  CTypeInfo(CTypeInfo::Type::kInt32),
+  CTypeInfo(CTypeInfo::Type::kInt32),
+};
+CTypeInfo rcsetns = CTypeInfo(CTypeInfo::Type::kInt32);
+CFunctionInfo infosetns = CFunctionInfo(rcsetns, 3, cargssetns);
+CFunction pFsetns = CFunction((const void*)&setnsFast, &infosetns);
+
+int32_t unshareFast(void* p, int32_t p0);
+CTypeInfo cargsunshare[2] = {
+  CTypeInfo(CTypeInfo::Type::kV8Value),
+  CTypeInfo(CTypeInfo::Type::kInt32),
+};
+CTypeInfo rcunshare = CTypeInfo(CTypeInfo::Type::kInt32);
+CFunctionInfo infounshare = CFunctionInfo(rcunshare, 2, cargsunshare);
+CFunction pFunshare = CFunction((const void*)&unshareFast, &infounshare);
+
 #endif
 #ifdef __MACH__
 
@@ -1445,6 +1464,16 @@ CTypeInfo rcsleep = CTypeInfo(CTypeInfo::Type::kVoid);
 CFunctionInfo infosleep = CFunctionInfo(rcsleep, 2, cargssleep);
 CFunction pFsleep = CFunction((const void*)&sleepFast, &infosleep);
 
+int32_t nanosleepFast(void* p, uint64_t* p0, uint64_t* p1);
+CTypeInfo cargsnanosleep[3] = {
+  CTypeInfo(CTypeInfo::Type::kV8Value),
+  CTypeInfo(CTypeInfo::Type::kUint64),
+  CTypeInfo(CTypeInfo::Type::kUint64),
+};
+CTypeInfo rcnanosleep = CTypeInfo(CTypeInfo::Type::kInt32);
+CFunctionInfo infonanosleep = CFunctionInfo(rcnanosleep, 3, cargsnanosleep);
+CFunction pFnanosleep = CFunction((const void*)&nanosleepFast, &infonanosleep);
+
 int32_t usleepFast(void* p, uint32_t p0);
 CTypeInfo cargsusleep[2] = {
   CTypeInfo(CTypeInfo::Type::kV8Value),
@@ -1602,13 +1631,14 @@ CTypeInfo rcsymlink = CTypeInfo(CTypeInfo::Type::kInt32);
 CFunctionInfo infosymlink = CFunctionInfo(rcsymlink, 3, cargssymlink);
 CFunction pFsymlink = CFunction((const void*)&symlinkFast, &infosymlink);
 
-uint32_t strnlen_strFast(void* p, struct FastOneByteString* const p0);
-CTypeInfo cargsstrnlen_str[2] = {
+uint32_t strnlen_strFast(void* p, struct FastOneByteString* const p0, uint32_t p1);
+CTypeInfo cargsstrnlen_str[3] = {
   CTypeInfo(CTypeInfo::Type::kV8Value),
   CTypeInfo(CTypeInfo::Type::kSeqOneByteString),
+  CTypeInfo(CTypeInfo::Type::kUint32),
 };
 CTypeInfo rcstrnlen_str = CTypeInfo(CTypeInfo::Type::kUint32);
-CFunctionInfo infostrnlen_str = CFunctionInfo(rcstrnlen_str, 2, cargsstrnlen_str);
+CFunctionInfo infostrnlen_str = CFunctionInfo(rcstrnlen_str, 3, cargsstrnlen_str);
 CFunction pFstrnlen_str = CFunction((const void*)&strnlen_strFast, &infostrnlen_str);
 
 void syncFast(void* p);
@@ -1619,6 +1649,24 @@ CTypeInfo cargssync[1] = {
 CTypeInfo rcsync = CTypeInfo(CTypeInfo::Type::kVoid);
 CFunctionInfo infosync = CFunctionInfo(rcsync, 1, cargssync);
 CFunction pFsync = CFunction((const void*)&syncFast, &infosync);
+
+int32_t isolate_terminateFast(void* p, uint64_t* p0);
+CTypeInfo cargsisolate_terminate[2] = {
+  CTypeInfo(CTypeInfo::Type::kV8Value),
+  CTypeInfo(CTypeInfo::Type::kUint64),
+};
+CTypeInfo rcisolate_terminate = CTypeInfo(CTypeInfo::Type::kInt32);
+CFunctionInfo infoisolate_terminate = CFunctionInfo(rcisolate_terminate, 2, cargsisolate_terminate);
+CFunction pFisolate_terminate = CFunction((const void*)&isolate_terminateFast, &infoisolate_terminate);
+
+int32_t isolate_request_statsFast(void* p, uint64_t* p0);
+CTypeInfo cargsisolate_request_stats[2] = {
+  CTypeInfo(CTypeInfo::Type::kV8Value),
+  CTypeInfo(CTypeInfo::Type::kUint64),
+};
+CTypeInfo rcisolate_request_stats = CTypeInfo(CTypeInfo::Type::kInt32);
+CFunctionInfo infoisolate_request_stats = CFunctionInfo(rcisolate_request_stats, 2, cargsisolate_request_stats);
+CFunction pFisolate_request_stats = CFunction((const void*)&isolate_request_statsFast, &infoisolate_request_stats);
 
 #endif
 #if defined(_WIN32)
@@ -2610,6 +2658,28 @@ int32_t madviseFast(void* p, uint64_t* p0, uint32_t p1, int32_t p2) {
   int32_t v2 = p2;
   return madvise(v0, v1, v2);
 }
+void setnsSlow(const FunctionCallbackInfo<Value> &args) {
+  int32_t v0 = Local<Integer>::Cast(args[0])->Value();
+  int32_t v1 = Local<Integer>::Cast(args[1])->Value();
+  int32_t rc = setns(v0, v1);
+  args.GetReturnValue().Set(rc);
+}
+
+int32_t setnsFast(void* p, int32_t p0, int32_t p1) {
+  int32_t v0 = p0;
+  int32_t v1 = p1;
+  return setns(v0, v1);
+}
+void unshareSlow(const FunctionCallbackInfo<Value> &args) {
+  int32_t v0 = Local<Integer>::Cast(args[0])->Value();
+  int32_t rc = unshare(v0);
+  args.GetReturnValue().Set(rc);
+}
+
+int32_t unshareFast(void* p, int32_t p0) {
+  int32_t v0 = p0;
+  return unshare(v0);
+}
 #endif
 #ifdef __MACH__
 
@@ -3046,6 +3116,18 @@ void sleepFast(void* p, int32_t p0) {
   int32_t v0 = p0;
   sleep(v0);
 }
+void nanosleepSlow(const FunctionCallbackInfo<Value> &args) {
+  const struct timespec * v0 = reinterpret_cast<const struct timespec *>((uint64_t)Local<Integer>::Cast(args[0])->Value());
+  struct timespec * v1 = reinterpret_cast<struct timespec *>((uint64_t)Local<Integer>::Cast(args[1])->Value());
+  int32_t rc = nanosleep(v0, v1);
+  args.GetReturnValue().Set(rc);
+}
+
+int32_t nanosleepFast(void* p, uint64_t* p0, uint64_t* p1) {
+  const struct timespec * v0 = reinterpret_cast<const struct timespec *>(p0);
+  struct timespec * v1 = reinterpret_cast<struct timespec *>(p1);
+  return nanosleep(v0, v1);
+}
 void usleepSlow(const FunctionCallbackInfo<Value> &args) {
   uint32_t v0 = Local<Integer>::Cast(args[0])->Value();
   int32_t rc = usleep(v0);
@@ -3236,14 +3318,14 @@ int32_t symlinkFast(void* p, struct FastOneByteString* const p0, struct FastOneB
 void strnlen_strSlow(const FunctionCallbackInfo<Value> &args) {
   Isolate *isolate = args.GetIsolate();
   String::Utf8Value v0(isolate, args[0]);
-  uint32_t v1 = v0.length();
+  uint32_t v1 = Local<Integer>::Cast(args[1])->Value();
   uint32_t rc = strnlen(*v0, v1);
   args.GetReturnValue().Set(rc);
 }
 
-uint32_t strnlen_strFast(void* p, struct FastOneByteString* const p0) {
+uint32_t strnlen_strFast(void* p, struct FastOneByteString* const p0, uint32_t p1) {
   struct FastOneByteString* const v0 = p0;
-  uint32_t v1 = p0->length;
+  uint32_t v1 = p1;
   return strnlen(v0->data, v1);
 }
 void syncSlow(const FunctionCallbackInfo<Value> &args) {
@@ -3254,6 +3336,26 @@ void syncSlow(const FunctionCallbackInfo<Value> &args) {
 void syncFast(void* p) {
 
   sync();
+}
+void isolate_terminateSlow(const FunctionCallbackInfo<Value> &args) {
+  struct isolate_context* v0 = reinterpret_cast<struct isolate_context*>((uint64_t)Local<Integer>::Cast(args[0])->Value());
+  int32_t rc = lo_terminate_isolate(v0);
+  args.GetReturnValue().Set(rc);
+}
+
+int32_t isolate_terminateFast(void* p, uint64_t* p0) {
+  struct isolate_context* v0 = reinterpret_cast<struct isolate_context*>(p0);
+  return lo_terminate_isolate(v0);
+}
+void isolate_request_statsSlow(const FunctionCallbackInfo<Value> &args) {
+  struct isolate_context* v0 = reinterpret_cast<struct isolate_context*>((uint64_t)Local<Integer>::Cast(args[0])->Value());
+  int32_t rc = lo_isolate_request_stats(v0);
+  args.GetReturnValue().Set(rc);
+}
+
+int32_t isolate_request_statsFast(void* p, uint64_t* p0) {
+  struct isolate_context* v0 = reinterpret_cast<struct isolate_context*>(p0);
+  return lo_isolate_request_stats(v0);
 }
 #endif
 #if defined(_WIN32)
@@ -3691,6 +3793,8 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_FAST_METHOD(isolate, module, "vfexecve", &pFvfexecve, vfexecveSlow);
   SET_FAST_METHOD(isolate, module, "getpagesize", &pFgetpagesize, getpagesizeSlow);
   SET_FAST_METHOD(isolate, module, "madvise", &pFmadvise, madviseSlow);
+  SET_FAST_METHOD(isolate, module, "setns", &pFsetns, setnsSlow);
+  SET_FAST_METHOD(isolate, module, "unshare", &pFunshare, unshareSlow);
 
 #endif
 #ifdef __MACH__
@@ -3729,6 +3833,7 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_FAST_METHOD(isolate, module, "setenv", &pFsetenv, setenvSlow);
   SET_FAST_METHOD(isolate, module, "unsetenv", &pFunsetenv, unsetenvSlow);
   SET_FAST_METHOD(isolate, module, "sleep", &pFsleep, sleepSlow);
+  SET_FAST_METHOD(isolate, module, "nanosleep", &pFnanosleep, nanosleepSlow);
   SET_FAST_METHOD(isolate, module, "usleep", &pFusleep, usleepSlow);
   SET_FAST_METHOD(isolate, module, "getsid", &pFgetsid, getsidSlow);
   SET_FAST_METHOD(isolate, module, "setsid", &pFsetsid, setsidSlow);
@@ -3747,6 +3852,8 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_FAST_METHOD(isolate, module, "symlink", &pFsymlink, symlinkSlow);
   SET_FAST_METHOD(isolate, module, "strnlen_str", &pFstrnlen_str, strnlen_strSlow);
   SET_FAST_METHOD(isolate, module, "sync", &pFsync, syncSlow);
+  SET_FAST_METHOD(isolate, module, "isolate_terminate", &pFisolate_terminate, isolate_terminateSlow);
+  SET_FAST_METHOD(isolate, module, "isolate_request_stats", &pFisolate_request_stats, isolate_request_statsSlow);
 
 #endif
 #if defined(_WIN32)
@@ -3797,7 +3904,6 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_VALUE(isolate, module, "LINUX_REBOOT_CMD_POWER_OFF", Integer::New(isolate, (uint32_t)LINUX_REBOOT_CMD_POWER_OFF));
   SET_VALUE(isolate, module, "LINUX_REBOOT_CMD_RESTART", Integer::New(isolate, (uint32_t)LINUX_REBOOT_CMD_RESTART));
   SET_VALUE(isolate, module, "RB_POWER_OFF", Integer::New(isolate, (int32_t)RB_POWER_OFF));
-  SET_VALUE(isolate, module, "EINTR", Integer::New(isolate, (int32_t)EINTR));
   SET_VALUE(isolate, module, "MFD_CLOEXEC", Integer::New(isolate, (int32_t)MFD_CLOEXEC));
   SET_VALUE(isolate, module, "MAP_HUGETLB", Integer::New(isolate, (int32_t)MAP_HUGETLB));
   SET_VALUE(isolate, module, "MAP_HUGE_SHIFT", Integer::New(isolate, (int32_t)MAP_HUGE_SHIFT));
@@ -3809,6 +3915,13 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_VALUE(isolate, module, "POSIX_FADV_RANDOM", Integer::New(isolate, (int32_t)POSIX_FADV_RANDOM));
   SET_VALUE(isolate, module, "POSIX_FADV_DONTNEED", Integer::New(isolate, (int32_t)POSIX_FADV_DONTNEED));
   SET_VALUE(isolate, module, "S_IFLNK", Integer::New(isolate, (int32_t)S_IFLNK));
+  SET_VALUE(isolate, module, "CLONE_NEWNET", Integer::New(isolate, (int32_t)CLONE_NEWNET));
+  SET_VALUE(isolate, module, "CLONE_NEWNS", Integer::New(isolate, (int32_t)CLONE_NEWNS));
+  SET_VALUE(isolate, module, "CLONE_NEWUTS", Integer::New(isolate, (int32_t)CLONE_NEWUTS));
+  SET_VALUE(isolate, module, "CLONE_NEWIPC", Integer::New(isolate, (int32_t)CLONE_NEWIPC));
+  SET_VALUE(isolate, module, "CLONE_NEWPID", Integer::New(isolate, (int32_t)CLONE_NEWPID));
+  SET_VALUE(isolate, module, "CLONE_NEWUSER", Integer::New(isolate, (int32_t)CLONE_NEWUSER));
+  SET_VALUE(isolate, module, "CLONE_NEWCGROUP", Integer::New(isolate, (int32_t)CLONE_NEWCGROUP));
 
 #endif
 #ifdef __MACH__
@@ -3841,6 +3954,28 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_VALUE(isolate, module, "O_DIRECTORY", Integer::New(isolate, (int32_t)O_DIRECTORY));
   SET_VALUE(isolate, module, "F_SETFL", Integer::New(isolate, (int32_t)F_SETFL));
   SET_VALUE(isolate, module, "O_NONBLOCK", Integer::New(isolate, (int32_t)O_NONBLOCK));
+  SET_VALUE(isolate, module, "EWOULDBLOCK", Integer::New(isolate, (int32_t)EWOULDBLOCK));
+  SET_VALUE(isolate, module, "ECONNREFUSED", Integer::New(isolate, (int32_t)ECONNREFUSED));
+  SET_VALUE(isolate, module, "EMSGSIZE", Integer::New(isolate, (int32_t)EMSGSIZE));
+  SET_VALUE(isolate, module, "ENOBUFS", Integer::New(isolate, (int32_t)ENOBUFS));
+  SET_VALUE(isolate, module, "EINPROGRESS", Integer::New(isolate, (int32_t)EINPROGRESS));
+  SET_VALUE(isolate, module, "EINTR", Integer::New(isolate, (int32_t)EINTR));
+  SET_VALUE(isolate, module, "EPERM", Integer::New(isolate, (int32_t)EPERM));
+  SET_VALUE(isolate, module, "EBADF", Integer::New(isolate, (int32_t)EBADF));
+  SET_VALUE(isolate, module, "ENOMEM", Integer::New(isolate, (int32_t)ENOMEM));
+  SET_VALUE(isolate, module, "EACCES", Integer::New(isolate, (int32_t)EACCES));
+  SET_VALUE(isolate, module, "EINVAL", Integer::New(isolate, (int32_t)EINVAL));
+  SET_VALUE(isolate, module, "EPIPE", Integer::New(isolate, (int32_t)EPIPE));
+  SET_VALUE(isolate, module, "EADDRINUSE", Integer::New(isolate, (int32_t)EADDRINUSE));
+  SET_VALUE(isolate, module, "EADDRNOTAVAIL", Integer::New(isolate, (int32_t)EADDRNOTAVAIL));
+  SET_VALUE(isolate, module, "EAFNOSUPPORT", Integer::New(isolate, (int32_t)EAFNOSUPPORT));
+  SET_VALUE(isolate, module, "ECONNRESET", Integer::New(isolate, (int32_t)ECONNRESET));
+  SET_VALUE(isolate, module, "EDESTADDRREQ", Integer::New(isolate, (int32_t)EDESTADDRREQ));
+  SET_VALUE(isolate, module, "EHOSTUNREACH", Integer::New(isolate, (int32_t)EHOSTUNREACH));
+  SET_VALUE(isolate, module, "ENETDOWN", Integer::New(isolate, (int32_t)ENETDOWN));
+  SET_VALUE(isolate, module, "ENETUNREACH", Integer::New(isolate, (int32_t)ENETUNREACH));
+  SET_VALUE(isolate, module, "ENOTCONN", Integer::New(isolate, (int32_t)ENOTCONN));
+  SET_VALUE(isolate, module, "ETIMEDOUT", Integer::New(isolate, (int32_t)ETIMEDOUT));
   SET_VALUE(isolate, module, "WNOHANG", Integer::New(isolate, (int32_t)WNOHANG));
   SET_VALUE(isolate, module, "SIGTERM", Integer::New(isolate, (int32_t)SIGTERM));
   SET_VALUE(isolate, module, "SIGHUP", Integer::New(isolate, (int32_t)SIGHUP));
@@ -3873,6 +4008,8 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_VALUE(isolate, module, "DT_REG", Integer::New(isolate, (int32_t)DT_REG));
   SET_VALUE(isolate, module, "DT_SOCK", Integer::New(isolate, (int32_t)DT_SOCK));
   SET_VALUE(isolate, module, "DT_UNKNOWN", Integer::New(isolate, (int32_t)DT_UNKNOWN));
+  SET_VALUE(isolate, module, "os", String::NewFromUtf8(isolate, LO_OS, v8::NewStringType::kInternalized).ToLocalChecked());
+  SET_VALUE(isolate, module, "arch", String::NewFromUtf8(isolate, LO_ARCH, v8::NewStringType::kInternalized).ToLocalChecked());
 
 #endif
 #if defined(_WIN32)
@@ -3936,6 +4073,180 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
 #endif
   SET_MODULE(isolate, target, "core", module);
 }
+
+// Every native callback this binding registers, both plain (SET_METHOD)
+// and fast-call (SET_FAST_METHOD/SET_FAST_PROP), needed in
+// SnapshotCreator's external_references before this binding's own
+// Init() can safely run inside lo::CreateSnapshot's isolate - PLAN.md
+// task 66. Null-terminated, same convention as lo.cc's own
+// lo_external_references[].
+static const intptr_t core_external_references[] = {
+  (intptr_t)&readSlow,
+  (intptr_t)&pFread, (intptr_t)pFread.GetAddress(),
+    (intptr_t)pFread.GetTypeInfo(),
+  (intptr_t)&writeSlow,
+  (intptr_t)&pFwrite, (intptr_t)pFwrite.GetAddress(),
+    (intptr_t)pFwrite.GetTypeInfo(),
+  (intptr_t)&write_stringSlow,
+  (intptr_t)&pFwrite_string, (intptr_t)pFwrite_string.GetAddress(),
+    (intptr_t)pFwrite_string.GetTypeInfo(),
+  (intptr_t)&putcharSlow,
+  (intptr_t)&pFputchar, (intptr_t)pFputchar.GetAddress(),
+    (intptr_t)pFputchar.GetTypeInfo(),
+  (intptr_t)&getcharSlow,
+  (intptr_t)&pFgetchar, (intptr_t)pFgetchar.GetAddress(),
+    (intptr_t)pFgetchar.GetTypeInfo(),
+  (intptr_t)&closeSlow,
+  (intptr_t)&pFclose, (intptr_t)pFclose.GetAddress(),
+    (intptr_t)pFclose.GetTypeInfo(),
+  (intptr_t)&lseekSlow,
+  (intptr_t)&pFlseek, (intptr_t)pFlseek.GetAddress(),
+    (intptr_t)pFlseek.GetTypeInfo(),
+  (intptr_t)&fstatSlow,
+  (intptr_t)&pFfstat, (intptr_t)pFfstat.GetAddress(),
+    (intptr_t)pFfstat.GetTypeInfo(),
+  (intptr_t)&renameSlow,
+  (intptr_t)&pFrename, (intptr_t)pFrename.GetAddress(),
+    (intptr_t)pFrename.GetTypeInfo(),
+  (intptr_t)&openSlow,
+  (intptr_t)&pFopen, (intptr_t)pFopen.GetAddress(),
+    (intptr_t)pFopen.GetTypeInfo(),
+  (intptr_t)&unlinkSlow,
+  (intptr_t)&pFunlink, (intptr_t)pFunlink.GetAddress(),
+    (intptr_t)pFunlink.GetTypeInfo(),
+  (intptr_t)&memcpySlow,
+  (intptr_t)&pFmemcpy, (intptr_t)pFmemcpy.GetAddress(),
+    (intptr_t)pFmemcpy.GetTypeInfo(),
+  (intptr_t)&memsetSlow,
+  (intptr_t)&pFmemset, (intptr_t)pFmemset.GetAddress(),
+    (intptr_t)pFmemset.GetTypeInfo(),
+  (intptr_t)&memmoveSlow,
+  (intptr_t)&pFmemmove, (intptr_t)pFmemmove.GetAddress(),
+    (intptr_t)pFmemmove.GetTypeInfo(),
+  (intptr_t)&mallocSlow,
+  (intptr_t)&pFmalloc, (intptr_t)pFmalloc.GetAddress(),
+    (intptr_t)pFmalloc.GetTypeInfo(),
+  (intptr_t)&callocSlow,
+  (intptr_t)&pFcalloc, (intptr_t)pFcalloc.GetAddress(),
+    (intptr_t)pFcalloc.GetTypeInfo(),
+  (intptr_t)&reallocSlow,
+  (intptr_t)&pFrealloc, (intptr_t)pFrealloc.GetAddress(),
+    (intptr_t)pFrealloc.GetTypeInfo(),
+  (intptr_t)&aligned_allocSlow,
+  (intptr_t)&pFaligned_alloc, (intptr_t)pFaligned_alloc.GetAddress(),
+    (intptr_t)pFaligned_alloc.GetTypeInfo(),
+  (intptr_t)&freeSlow,
+  (intptr_t)&pFfree, (intptr_t)pFfree.GetAddress(),
+    (intptr_t)pFfree.GetTypeInfo(),
+  (intptr_t)&getenvSlow,
+  (intptr_t)&pFgetenv, (intptr_t)pFgetenv.GetAddress(),
+    (intptr_t)pFgetenv.GetTypeInfo(),
+  (intptr_t)&dupSlow,
+  (intptr_t)&pFdup, (intptr_t)pFdup.GetAddress(),
+    (intptr_t)pFdup.GetTypeInfo(),
+  (intptr_t)&dup2Slow,
+  (intptr_t)&pFdup2, (intptr_t)pFdup2.GetAddress(),
+    (intptr_t)pFdup2.GetTypeInfo(),
+  (intptr_t)&getcwdSlow,
+  (intptr_t)&pFgetcwd, (intptr_t)pFgetcwd.GetAddress(),
+    (intptr_t)pFgetcwd.GetTypeInfo(),
+  (intptr_t)&getpidSlow,
+  (intptr_t)&pFgetpid, (intptr_t)pFgetpid.GetAddress(),
+    (intptr_t)pFgetpid.GetTypeInfo(),
+  (intptr_t)&execvpSlow,
+  (intptr_t)&pFexecvp, (intptr_t)pFexecvp.GetAddress(),
+    (intptr_t)pFexecvp.GetTypeInfo(),
+  (intptr_t)&execveSlow,
+  (intptr_t)&pFexecve, (intptr_t)pFexecve.GetAddress(),
+    (intptr_t)pFexecve.GetTypeInfo(),
+  (intptr_t)&isattySlow,
+  (intptr_t)&pFisatty, (intptr_t)pFisatty.GetAddress(),
+    (intptr_t)pFisatty.GetTypeInfo(),
+  (intptr_t)&exitSlow,
+  (intptr_t)&pFexit, (intptr_t)pFexit.GetAddress(),
+    (intptr_t)pFexit.GetTypeInfo(),
+  (intptr_t)&strnlenSlow,
+  (intptr_t)&pFstrnlen, (intptr_t)pFstrnlen.GetAddress(),
+    (intptr_t)pFstrnlen.GetTypeInfo(),
+  (intptr_t)&bind_fastcallSlow,
+  (intptr_t)&bind_slowcallSlow,
+  (intptr_t)&fastcallSlow,
+  (intptr_t)&pFfastcall, (intptr_t)pFfastcall.GetAddress(),
+    (intptr_t)pFfastcall.GetTypeInfo(),
+  (intptr_t)&isolate_createSlow,
+  (intptr_t)&isolate_context_createSlow,
+  (intptr_t)&isolate_context_destroySlow,
+  (intptr_t)&pFisolate_context_destroy, (intptr_t)pFisolate_context_destroy.GetAddress(),
+    (intptr_t)pFisolate_context_destroy.GetTypeInfo(),
+  (intptr_t)&isolate_context_sizeSlow,
+  (intptr_t)&pFisolate_context_size, (intptr_t)pFisolate_context_size.GetAddress(),
+    (intptr_t)pFisolate_context_size.GetTypeInfo(),
+  (intptr_t)&isolate_startSlow,
+  (intptr_t)&callbackSlow,
+
+#ifdef __linux__
+  (intptr_t)&makedevSlow,
+  (intptr_t)&pFmakedev, (intptr_t)pFmakedev.GetAddress(),
+    (intptr_t)pFmakedev.GetTypeInfo(),
+  (intptr_t)&posix_fadviseSlow,
+  (intptr_t)&pFposix_fadvise, (intptr_t)pFposix_fadvise.GetAddress(),
+    (intptr_t)pFposix_fadvise.GetTypeInfo(),
+  (intptr_t)&ioctlSlow,
+  (intptr_t)&pFioctl, (intptr_t)pFioctl.GetAddress(),
+    (intptr_t)pFioctl.GetTypeInfo(),
+  (intptr_t)&ioctl2Slow,
+  (intptr_t)&pFioctl2, (intptr_t)pFioctl2.GetAddress(),
+    (intptr_t)pFioctl2.GetTypeInfo(),
+  (intptr_t)&ioctl3Slow,
+  (intptr_t)&pFioctl3, (intptr_t)pFioctl3.GetAddress(),
+    (intptr_t)pFioctl3.GetTypeInfo(),
+  (intptr_t)&rebootSlow,
+  (intptr_t)&pFreboot, (intptr_t)pFreboot.GetAddress(),
+    (intptr_t)pFreboot.GetTypeInfo(),
+  (intptr_t)&getdentsSlow,
+  (intptr_t)&pFgetdents, (intptr_t)pFgetdents.GetAddress(),
+    (intptr_t)pFgetdents.GetTypeInfo(),
+  (intptr_t)&getaffinitySlow,
+  (intptr_t)&pFgetaffinity, (intptr_t)pFgetaffinity.GetAddress(),
+    (intptr_t)pFgetaffinity.GetTypeInfo(),
+  (intptr_t)&copy_file_rangeSlow,
+  (intptr_t)&pFcopy_file_range, (intptr_t)pFcopy_file_range.GetAddress(),
+    (intptr_t)pFcopy_file_range.GetTypeInfo(),
+  (intptr_t)&memfd_createSlow,
+  (intptr_t)&pFmemfd_create, (intptr_t)pFmemfd_create.GetAddress(),
+    (intptr_t)pFmemfd_create.GetTypeInfo(),
+  (intptr_t)&setaffinitySlow,
+  (intptr_t)&pFsetaffinity, (intptr_t)pFsetaffinity.GetAddress(),
+    (intptr_t)pFsetaffinity.GetTypeInfo(),
+  (intptr_t)&vforkSlow,
+  (intptr_t)&pFvfork, (intptr_t)pFvfork.GetAddress(),
+    (intptr_t)pFvfork.GetTypeInfo(),
+  (intptr_t)&vexecveSlow,
+  (intptr_t)&pFvexecve, (intptr_t)pFvexecve.GetAddress(),
+    (intptr_t)pFvexecve.GetTypeInfo(),
+  (intptr_t)&vfexecveSlow,
+  (intptr_t)&pFvfexecve, (intptr_t)pFvfexecve.GetAddress(),
+    (intptr_t)pFvfexecve.GetTypeInfo(),
+  (intptr_t)&getpagesizeSlow,
+  (intptr_t)&pFgetpagesize, (intptr_t)pFgetpagesize.GetAddress(),
+    (intptr_t)pFgetpagesize.GetTypeInfo(),
+  (intptr_t)&madviseSlow,
+  (intptr_t)&pFmadvise, (intptr_t)pFmadvise.GetAddress(),
+    (intptr_t)pFmadvise.GetTypeInfo(),
+  (intptr_t)&setnsSlow,
+  (intptr_t)&pFsetns, (intptr_t)pFsetns.GetAddress(),
+    (intptr_t)pFsetns.GetTypeInfo(),
+  (intptr_t)&unshareSlow,
+  (intptr_t)&pFunshare, (intptr_t)pFunshare.GetAddress(),
+    (intptr_t)pFunshare.GetTypeInfo(),
+
+#endif
+#ifdef __MACH__
+
+#endif
+  0
+};
+
 } // namespace core
 } // namespace lo
 
@@ -3943,5 +4254,7 @@ extern "C"  {
   DLL_PUBLIC void* _register_core() {
     return (void*)lo::core::Init;
   }
+  DLL_PUBLIC const intptr_t* _external_references_core() {
+    return lo::core::core_external_references;
+  }
 }
-

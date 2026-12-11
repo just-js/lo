@@ -39,3 +39,16 @@ lo built against the new V8 first. They take a GitHub token from
 The V8 side (tagging and publishing just-js/v8 releases, bumping
 `V8_VERSION`, watching a CI run) is in just-js/v8's `tools/`
 (`release.js`, `bump.js`, `watch-run.js`).
+
+## Build tooling (lo scripts)
+
+Run from the repo root with a working `./lo`.
+
+- **[`vendor-loader.js`](vendor-loader.js)** - copies `lib/loader.js` (the
+  module loader and `require`) into `main.js`, between its
+  `vendored lib/loader.js` markers and without the `export` line, so every
+  runtime that has `main.js` has the loader without embedding
+  `lib/loader.js`. `make vendor` runs it; `make check` runs it with
+  `--check`, which exits 1 while `main.js`'s copy differs. Edit
+  `lib/loader.js`, never the copy in `main.js`. Files are handled as
+  Latin-1 (one character per byte), so any bytes round-trip unchanged.

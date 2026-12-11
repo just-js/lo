@@ -72,7 +72,7 @@ endif
 	endif
 endif
 
-.PHONY: help clean cleanall check install builtins.h check-build reset
+.PHONY: help clean cleanall check install builtins.h check-build reset vendor
 
 # clean's own recipe (rm -f *.o/*.a/${RUNTIME}) has no dependency edge to
 # anything else in this file, so under -j a combined invocation like
@@ -149,8 +149,8 @@ ${RUNTIME}.exe: v8 v8/v8_monolith.lib main.js ## link the runtime for windows
 	cl v8/v8_monolith.lib ${RUNTIME}.obj main.obj core.obj winmm.lib dbghelp.lib advapi32.lib /link /out:${TARGET}.exe
 #	cl v8/v8_monolith.lib ${RUNTIME}.obj main.obj winmm.lib dbghelp.lib advapi32.lib /link /out:${TARGET}.exe
 
-#builtins.h: main.js
-#	./lo .\gen.js main.js > builtins.h
+builtins.h: main.js
+	./lo gen --builtins --win main.js lib/gen.js lib/path.js lib/proc.js lib/stringify.js lib/binary.js > builtins.h
 
 mach.o: lib/mach/mach.cc | v8/include/.stamp ## build the mach binding
 	$(CXX) -fPIC $(CCARGS) $(OPT) -I. -I./v8 -I./v8/include $(WARN) ${V8_FLAGS} -o mach.o lib/mach/mach.cc
@@ -192,18 +192,27 @@ inflate.a: lib/inflate/em_inflate.o ## build the inflate binding
 lo.node: lo
 	cd bindings && npm install && cp build/Release/lo.node ../
 
+vendor: ## copy lib/loader.js into main.js between its markers (tools/vendor-loader.js)
+	./${RUNTIME} tools/vendor-loader.js
+
 check: ## run the runtime sanity tests
+	./${RUNTIME} tools/vendor-loader.js --check
 	./${RUNTIME} test/runtime.js
 	./${RUNTIME} test/dump.js
 	./${RUNTIME} test/fs.js
 	./${RUNTIME} test/import.js
 	./${RUNTIME} test/ffi.js
+	./${RUNTIME} test/module-callbacks.js
+	./${RUNTIME} test/loader-ts.js
 	./${RUNTIME} test/dump-binding.js core
 	./${RUNTIME} test/dump-binding.js inflate
 	./${RUNTIME} test/dump-binding.js curl
 
 check-build: ## test building works
 	LO_HOME=${LO_HOME} ./${RUNTIME} test/build.js
+
+check-isolates: ## check isolate create/teardown does not leak (~45 s)
+	./${RUNTIME} test/isolates.js
 
 docs:
 	rm -fr docs

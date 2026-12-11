@@ -4,6 +4,7 @@ const bindings = [
   'curl',
   'encode',
   'inflate',
+  'chunked',
   'libssl',
   'net',
   'pico',
@@ -22,6 +23,7 @@ const libs = [
   'lib/binary.js', 
   'lib/ffi.js', 
   'lib/asm.js', 
+  'lib/strip.js', 
   `lib/asm/${lo.core.arch}.js`, 
   'lib/asm/compiler.js', 
   'lib/gen.js', 
@@ -93,10 +95,15 @@ const v8_opts = {
   v8flags: '--stack-trace-limit=10 --use-strict --turbo-fast-api-calls --no-freeze-flags-after-init'
 }
 
-const link_type = lo.core.os === 'linux' ? 
-  '-static-libstdc++ -static-libgcc -fuse-ld=lld -Wl,--gc-sections -Wl,--icf=all -no-pie' :
-  '-rdynamic -w -framework CoreFoundation'
+// runtime/lo.dynlist: the V8/lo symbols shared-library bindings (lo.load of a .so) need, exported instead of
+// -rdynamic's everything (the link runs in LO_HOME, so the path is relative to it)
+const link_type = lo.core.os === 'linux' ?
+//  '-static-libstdc++ -static-libgcc -fuse-ld=lld -Wl,--gc-sections -Wl,--icf=all -no-pie' :
+  '-static-libstdc++ -static-libgcc -fuse-ld=lld -Wl,--gc-sections -Wl,--icf=all -no-pie -Wl,--dynamic-list=runtime/lo.dynlist' :
+  '-rdynamic -w -framework CoreFoundation -Wl,-dead_strip'
 
 const link_args = ['-s', '-O3', '-fno-exceptions']
+const MIMALLOC_PATH = lo.getenv('LO_MIMALLOC_PATH')
+if (MIMALLOC_PATH) link_args.push(MIMALLOC_PATH)
 
 export default { bindings, libs, embeds, target, opt, v8_opts, link_type, link_args }

@@ -21,7 +21,6 @@ lib/**/*.cc
 !lib/core/core.cc
 !lib/epoll/epoll.cc
 !lib/kevents/kevents.cc
-!lib/core2/core.cc
 !lib/curl/curl.cc
 !lib/system/system.cc
 !lib/inflate/inflate.cc
@@ -48,3 +47,5 @@ ada.cpp
 .build-tools
 !build-musl.sh
 runtime/sema-libs
+lib/*.d.ts
+lib/**/*.d.ts

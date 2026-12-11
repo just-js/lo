@@ -2,6 +2,10 @@
 
 Status: **planning, open questions** (2026-10-09). Nothing has been built.
 
+**Decided (the user, 2026-11-15):** lo's own module resolution is the
+default for every runtime. Node ESM resolution is an option that any
+runtime can turn on in its runtime config (`resolution: 'node-esm'`).
+
 ## Goal
 
 A runtime can opt into Node.js's ESM resolution, so it can import pure-JS
@@ -30,9 +34,12 @@ There are two hook layers in `main.js` / `lo.cc`:
    - `on_module_load(specifier, resource)` handles `import()`. `resource`
      names the importing script, and whatever it returns becomes the
      `import()` result.
-   - `on_module_instantiate(specifier)` handles static imports. It's called
-     synchronously from `lo::OnModuleInstantiate` and must return a module
-     identity from `lo.loadModule(src, specifier)`.
+   - `on_module_instantiate(specifier, referrer)` handles static imports.
+     It's called synchronously from `lo::OnModuleInstantiate` and must return
+     a module identity from `lo.loadModule(src, specifier)`. `referrer` is
+     the importing module's identity (since 2026-11-15). A callback that
+     throws, or returns anything but a loaded module's identity, fails the
+     import with a JS error.
 2. **`core.loader(specifier, resource)` / `core.sync_loader(specifier,
    resource)`** run inside the default callbacks' `load_source` /
    `load_source_sync`. They only supply source text: the module's name and
@@ -44,13 +51,14 @@ string, then the path as given (relative to the current directory), then
 
 ### What resolution can't do yet (prerequisites, for every mode)
 
-1. **Static imports don't know their importer.** `lo::OnModuleInstantiate`
-   gets the `referrer` module but passes only the specifier to JS. There's a
-   `todo: we need to specify the calling module path here` in
-   `on_module_instantiate`. Node's resolution is relative to the importing
-   file: `./x.js`, and the `node_modules` lookup through each parent
-   directory. Fix: pass the referrer's name or identity, e.g. through a
-   map of module identity to resolved path that `main.js` keeps.
+1. **Static imports don't know their importer.** Node's resolution is
+   relative to the importing file: `./x.js`, and the `node_modules` lookup
+   through each parent directory. **Half done (2026-11-15):**
+   `lo::OnModuleInstantiate` now passes the importer's identity as the
+   callback's second argument. Still needed: a map of module identity to
+   resolved path in the loader, so the callback can turn that identity into
+   a directory (the `todo: we need to specify the calling module path here`
+   in `main.js`'s `on_module_instantiate`).
 2. **The cache key is the raw specifier.** Two files that import their own
    `./util.js` get one module, and one file reached through two specifiers
    runs twice. It should be the resolved absolute path (or URL). This is
@@ -68,14 +76,21 @@ string, then the path as given (relative to the current directory), then
 Items 1-3 also benefit plain `'lo'` mode, which would keep its current rules
 through the same hooks.
 
+Items 2 and 4, and the wiring below, are planned as one shared loader: a
+`lib/loader.js` core (cache by resolved path, one in-flight load per module,
+identity → path) with pluggable resolvers, `'lo'` first and `'node-esm'`
+later, used by `main.js` and by runtimes built without it (snapshot
+runtimes). Mother repo `PLAN.md` task 161 part 2 (postponed 2026-11-15).
+
 ### How the mode would be wired in
 
 - `resolution` in the runtime config. `lib/build.js` embeds only the
   selected resolver (e.g. `lib/resolve/node-esm.js`). At startup `main.js`
   installs its callbacks in place of the defaults. Runtimes that don't use
   it don't carry its code.
-- Open: choose at build time only, or also allow a startup override (an
-  env var or flag, like `LO_CACHE`)?
+- Chosen per runtime, in its config (decided 2026-11-15, above). A startup
+  override (an env var or flag, like `LO_CACHE`) wasn't asked for and isn't
+  planned.
 - The `--parse` scanner in `doc/PLAN-BUNDLE.md` has to resolve the same
   way, so it should use the same resolver module rather than a copy.
   Embedding packages under `node_modules/...` names in a runtime is a
@@ -218,8 +233,8 @@ build.
    (`node_modules` directories, symlinks resolved to real paths). Import maps
    (a browser standard, also in Deno) might be the cleanest extra
    "ecosystem" for lo itself.
-3. **Build time vs run time.** Is `resolution` fixed in the runtime, or
-   can it also be switched when lo starts?
+3. **Build time vs run time.** Decided 2026-11-15: `resolution` is set in
+   each runtime's config, `'lo'` by default; no switch at start-up.
 4. **Embedding.** Should a runtime be able to embed resolved
    `node_modules` files like `lib/*.js` (names, `--parse` integration;
    `doc/PLAN-BUNDLE.md`)?
