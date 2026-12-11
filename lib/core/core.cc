@@ -3898,6 +3898,8 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_VALUE(isolate, module, "S_IFREG", Integer::New(isolate, (int32_t)S_IFREG));
   SET_VALUE(isolate, module, "O_RDWR", Integer::New(isolate, (int32_t)O_RDWR));
   SET_VALUE(isolate, module, "EAGAIN", Integer::New(isolate, (int32_t)EAGAIN));
+  SET_VALUE(isolate, module, "os", String::NewFromUtf8(isolate, LO_OS, v8::NewStringType::kInternalized).ToLocalChecked());
+  SET_VALUE(isolate, module, "arch", String::NewFromUtf8(isolate, LO_ARCH, v8::NewStringType::kInternalized).ToLocalChecked());
 
 #ifdef __linux__
   SET_VALUE(isolate, module, "LINUX_REBOOT_CMD_HALT", Integer::New(isolate, (uint32_t)LINUX_REBOOT_CMD_HALT));
@@ -4008,8 +4010,6 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_VALUE(isolate, module, "DT_REG", Integer::New(isolate, (int32_t)DT_REG));
   SET_VALUE(isolate, module, "DT_SOCK", Integer::New(isolate, (int32_t)DT_SOCK));
   SET_VALUE(isolate, module, "DT_UNKNOWN", Integer::New(isolate, (int32_t)DT_UNKNOWN));
-  SET_VALUE(isolate, module, "os", String::NewFromUtf8(isolate, LO_OS, v8::NewStringType::kInternalized).ToLocalChecked());
-  SET_VALUE(isolate, module, "arch", String::NewFromUtf8(isolate, LO_ARCH, v8::NewStringType::kInternalized).ToLocalChecked());
 
 #endif
 #if defined(_WIN32)
