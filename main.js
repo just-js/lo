@@ -111,6 +111,10 @@ function is_file (path) {
   if (core.os === 'win') {
     return check_mode(stat16[3], S_IFREG)
   }
+  if (core.os === 'mac') {
+    // macOS struct stat: st_dev (4 bytes), then st_mode (u16) at offset 4
+    return check_mode(stat16[2], S_IFREG)
+  }
   return check_mode(stat32[MODE_WORD], S_IFREG)
 }
 
