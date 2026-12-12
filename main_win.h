@@ -36,6 +36,8 @@ void register_builtins() {
   lo::builtins_add("lib/proc.js", _binary_lib_proc_js_start, _binary_lib_proc_js_len);
   lo::builtins_add("lib/stringify.js", _binary_lib_stringify_js_start, _binary_lib_stringify_js_len);
   lo::builtins_add("lib/binary.js", _binary_lib_binary_js_start, _binary_lib_binary_js_len);
+  lo::builtins_add("lib/ansi.js", _binary_lib_ansi_js_start, _binary_lib_ansi_js_len);
+  lo::builtins_add("lib/repl.js", _binary_lib_repl_js_start, _binary_lib_repl_js_len);
   lo::modules_add("core", &_register_core);
   lo::modules_add("win", &_register_win);
   lo::modules_add("inflate", &_register_inflate);

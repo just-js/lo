@@ -70,7 +70,7 @@ rem paths, semicolon-separated) - this batch-style "-I ..." string
 rem silently clobbered it, breaking header resolution even when
 rem vcvars64.bat ran successfully. renamed to avoid the collision.
 set INCS=-I. -I./v8 -I./v8/include -I./v8/third_party/libc++/src/include -I./v8/buildtools/third_party/libc++
-set BUILTINS=lib/inflate.js lib/gen.js lib/path.js lib/proc.js lib/stringify.js lib/binary.js
+set BUILTINS=lib/inflate.js lib/gen.js lib/path.js lib/proc.js lib/stringify.js lib/binary.js lib/ansi.js lib/repl.js
 rem Auto-detect the VS install via vswhere.exe (bundled with every VS
 rem installer since 2017, always at this fixed path) rather than
 rem hardcoding one edition/drive - was hardcoded to VS2026 Enterprise's

@@ -269,6 +269,19 @@ jobs:
         shell: cmd
         run: |
           lo.exe test\ffi.js
+      # the embedded repl (lib/repl.js's Windows branch: getchar, no
+      # bestlines) evaluates piped lines and stops at .exit and at end of
+      # input; timeout in case end of input ever spins again
+      - name: repl smoke test
+        shell: bash
+        timeout-minutes: 2
+        run: |
+          out=$(printf '6*7\n"lo" + "repl"\n.exit\n' | ./lo.exe repl)
+          echo "$out"
+          echo "$out" | grep -q '42'
+          echo "$out" | grep -q 'lorepl'
+          out=$(printf '6*7\n' | ./lo.exe repl)
+          echo "$out" | grep -q '42'
       - name: upload artifact
         uses: actions/upload-artifact@v4
         with:
