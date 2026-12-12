@@ -49,3 +49,4 @@ ada.cpp
 runtime/sema-libs
 lib/*.d.ts
 lib/**/*.d.ts
+lib/**/**/target/*
