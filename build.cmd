@@ -32,7 +32,11 @@ rem libc++.dll that doesn't exist), which don't match what's actually in
 rem v8_monolith.lib - real LNK2019 "unresolved external symbol
 rem __declspec(dllimport) ... std::__Cr::basic_string<...>::__init"
 rem errors, not reasoned through ahead of time.
-set OPTS=-std=c++20 -fomit-frame-pointer -fno-rtti -fno-exceptions -O3 -march=native -mtune=native -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE -D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS
+rem The oldest CPU lo.exe runs on, as the Makefile's CPUFLAGS: not -march=native,
+rem which ties the binary to the CI runner's CPU. x86-64-v3 is AVX2, BMI2, FMA
+rem (Haswell, Zen 1 and later). Set CPUFLAGS in the environment to override.
+if not defined CPUFLAGS set CPUFLAGS=-march=x86-64-v3
+set OPTS=-std=c++20 -fomit-frame-pointer -fno-rtti -fno-exceptions -O3 %CPUFLAGS% -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE -D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS
 rem -Wno-error=unused-command-line-argument stays as a safety margin -
 rem originally added because -stdlib=libc++ triggered "argument unused
 rem during compilation" on clang-cl's compile-only (-c) invocations

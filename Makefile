@@ -53,7 +53,9 @@ else
 ifeq ($(MUSL),1)
 		BINDINGS+=musl-glibc-compat.o
 endif
-	  OPT+=-march=native -mtune=native
+		ifeq ($(ARCH),arm64)
+			CPUFLAGS?=-march=armv8-a
+		endif
   else ifeq ($(UNAME_S),Darwin)
 		os=mac
 		BINDINGS+=mach.o kevents.o
@@ -63,7 +65,7 @@ endif
 			LARGS+=-arch arm64
 			CARGS+=-arch arm64
 			CCARGS+=-arch arm64
-      OPT+=-march=native -mtune=native
+			CPUFLAGS?=-mcpu=apple-m1
     else
       CARGS+=-arch x86_64
       CCARGS+=-arch x86_64
@@ -71,6 +73,12 @@ endif
 		endif
 	endif
 endif
+# The oldest CPU the binary runs on. Not -march=native: a release binary built
+# on a CI runner with AVX-512 died with SIGILL on CPUs without it. x64 needs
+# x86-64-v3 (AVX2, BMI2, FMA: Haswell, Zen 1 and later). Override for other
+# hardware, e.g. make CPUFLAGS=-march=native lo, or CPUFLAGS=-march=x86-64-v2.
+CPUFLAGS?=-march=x86-64-v3
+OPT+=$(CPUFLAGS)
 
 .PHONY: help clean cleanall check install builtins.h check-build reset vendor
 

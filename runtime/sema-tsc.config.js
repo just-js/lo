@@ -5,7 +5,7 @@ const bindings = ['core', 'sema']
 const libs = []
 const embeds = []
 const target = 'sema-tsc'
-const opt = '-fno-pic -O3 -ffunction-sections -fdata-sections -march=native -mtune=native -std=c++20 -c -fno-omit-frame-pointer -fno-rtti -fvisibility=hidden -fno-exceptions'
+const opt = '-fno-pic -O3 -ffunction-sections -fdata-sections -std=c++20 -c -fno-omit-frame-pointer -fno-rtti -fvisibility=hidden -fno-exceptions'
 
 const v8_opts = {
   v8_cleanup: 0, v8_threads: 1, on_exit: 0,
