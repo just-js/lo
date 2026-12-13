@@ -20,6 +20,7 @@ const libs = [
   'lib/path.js',
   'lib/inflate.js',
   'lib/build.js',
+  'lib/deps.js',
   'lib/stringify.js',
 ]
 

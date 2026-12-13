@@ -133,8 +133,10 @@ if you do this you are responsible for:
 - ca certificates. a static libcurl uses the ca bundle path found on the machine 
   it was built on, which differs between distros.
 
-the libraries are built in `lib/<name>/deps` and reused. delete that directory to 
-rebuild them, e.g. after changing a version.
+the libraries are built in `lib/<name>/deps` and reused. to update one, change the 
+version and checksum in `lib/<name>/build.js`: the next build replaces the old 
+source, including any local changes to it. delete the directory to rebuild after 
+changing only the build options.
 
 # bumping v8 version
 

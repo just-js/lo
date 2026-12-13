@@ -35,6 +35,7 @@ const libs = [
   'lib/curl.js',
   'lib/inflate.js',
   'lib/build.js',
+  'lib/deps.js',
   'lib/stringify.js',
   'lib/zlib.js',
   'lib/repl.js',
