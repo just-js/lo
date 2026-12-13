@@ -24,6 +24,8 @@ endif
 OPT=-O3
 VERSION=0.0.41-pre
 V8_VERSION=15.9
+# the same as lib/inflate/build.js
+EM_INFLATE_COMMIT=d3994fe353820da9e2524c80727ef259265670f7
 RUNTIME=lo
 LO_HOME=$(shell pwd)
 BINDINGS=core.o inflate.a curl.o system.o
@@ -189,10 +191,10 @@ curl.o: lib/curl/curl.cc | v8/include/.stamp ## build the curl binding
 	$(CXX) -fPIC $(CCARGS) $(OPT) -I. -I./v8 -I./v8/include $(WARN) ${V8_FLAGS} -o curl.o lib/curl/curl.cc
 
 lib/inflate/em_inflate.h:
-	curl -L -o lib/inflate/em_inflate.h https://raw.githubusercontent.com/emmanuel-marty/em_inflate/master/lib/em_inflate.h
+	curl -L -o lib/inflate/em_inflate.h https://raw.githubusercontent.com/emmanuel-marty/em_inflate/${EM_INFLATE_COMMIT}/lib/em_inflate.h
 
 lib/inflate/em_inflate.c:
-	curl -L -o lib/inflate/em_inflate.c https://raw.githubusercontent.com/emmanuel-marty/em_inflate/master/lib/em_inflate.c
+	curl -L -o lib/inflate/em_inflate.c https://raw.githubusercontent.com/emmanuel-marty/em_inflate/${EM_INFLATE_COMMIT}/lib/em_inflate.c
 
 lib/inflate/em_inflate.o: lib/inflate/em_inflate.h lib/inflate/em_inflate.c ## build the em_inflate object
 	$(CC) -fPIC $(CARGS) $(OPT) -I. -I./v8 -I./v8/include -Ilib/inflate -o lib/inflate/em_inflate.o lib/inflate/em_inflate.c

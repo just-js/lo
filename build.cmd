@@ -158,10 +158,10 @@ if exist lo.exe (
 if not exist lib\inflate\em_inflate.o (
   cd lib\inflate
   if not exist em_inflate.h (
-    curl -s -O https://raw.githubusercontent.com/emmanuel-marty/em_inflate/master/lib/em_inflate.h
+    curl -s -O https://raw.githubusercontent.com/emmanuel-marty/em_inflate/d3994fe353820da9e2524c80727ef259265670f7/lib/em_inflate.h
   )
   if not exist em_inflate.c (
-    curl -s -O https://raw.githubusercontent.com/emmanuel-marty/em_inflate/master/lib/em_inflate.c
+    curl -s -O https://raw.githubusercontent.com/emmanuel-marty/em_inflate/d3994fe353820da9e2524c80727ef259265670f7/lib/em_inflate.c
   )
   clang -I. -c -o em_inflate.o -O3 em_inflate.c
   cd ..\..
