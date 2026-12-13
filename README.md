@@ -13,11 +13,11 @@
 
 ## linux
 
-the default build of lo runtime links to system libssl and zlib but we build a 
-custom version of libcurl as the default libcurl links to a ton of support 
-libraries we don't need and this slows down startup time. we will likely remove 
+the default build of lo runtime links dynamically to system libcurl, libssl and 
+zlib, so they get security updates from your distro. see 
+[static linking](#static-linking) for the alternative. we will likely remove 
 dependency on libcurl at some point (i.e. when we have a robust implementation 
-of fetch in the runtime) but, for now, you will need to install libcurl as 
+of fetch in the runtime) but, for now, you will need to install the libraries as 
 follows.
 
 ```shell
@@ -55,23 +55,16 @@ mold -run make C="ccache gcc" CC="ccache g++" lo
 
 ## macos
 
-the default build of lo runtime depends on libcurl, which is available out
-of the box on macos. it also depends on openssl, which does not seem to be 
-available as a static library by default.
+the default build of lo runtime links dynamically to libcurl and zlib, which are 
+part of macos. macos has no openssl we can link to, so we build it from source 
+and link it statically. this takes about a minute, the first time only.
 
-as such, you will need to install openssl using homebrew or some other 
-mechanism for the default build to succeed.
+to link dynamically to homebrew openssl instead, set `SSL_STATIC=0`. the 
+resulting binary only runs on machines which have openssl@3 installed.
 
 ```shell
 brew install openssl@3
-```
-
-this will install libssl libs in /opt/homebrew/lib by default. if you need to 
-override this default in the Makefile you can pass the LIB_DIRS argument to make
-as follows
-
-```shell
-make LIB_DIRS=/opt/somewhere_else/lib ARCH=arm64 lo
+SSL_STATIC=0 ./lo build runtime runtime/lo
 ```
 
 ### x64
@@ -114,6 +107,34 @@ choco install git
 ```
 make cleanall lo.exe test
 ```
+
+# static linking
+
+these environment variables choose how `lo build` links each library. `1` builds
+it from source and links it statically, `0` links the system library.
+
+| variable | linux default | macos default |
+|---|---|---|
+| `SSL_STATIC` | 0 | 1 |
+| `CURL_STATIC` | 0 | always uses system libcurl |
+| `ZLIB_STATIC` | 0 | 0 |
+
+this is for embedders and distros who want a binary with fewer dependencies. on 
+linux, set all three together: system libcurl brings in system libssl and zlib, 
+so setting only some of them leaves two copies in the process.
+
+```shell
+CURL_STATIC=1 SSL_STATIC=1 ZLIB_STATIC=1 ./lo build runtime runtime/lo
+```
+
+if you do this you are responsible for:
+
+- security updates. a static library is only updated when you rebuild lo.
+- ca certificates. a static libcurl uses the ca bundle path found on the machine 
+  it was built on, which differs between distros.
+
+the libraries are built in `lib/<name>/deps` and reused. delete that directory to 
+rebuild them, e.g. after changing a version.
 
 # bumping v8 version
 

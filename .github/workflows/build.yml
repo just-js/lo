@@ -36,6 +36,14 @@ jobs:
           make check
           make check-build
           ./lo build runtime runtime/lo -v
+      # lo must start on a mac without Homebrew
+      - name: check lo only links system libraries
+        run: |
+          otool -L lo
+          if otool -L lo | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib/|/System/)'; then
+            echo "lo links libraries that are not part of macOS"
+            exit 1
+          fi
       - name: upload runtime artifact
         uses: actions/upload-artifact@v4
         with:

@@ -60,6 +60,8 @@ endif
 		os=mac
 		BINDINGS+=mach.o kevents.o
 		LARGS+=-s -w -framework CoreFoundation
+		# no -lssl: nothing in the bootstrap uses it, and macOS has none
+		LIBS=-ldl -lcurl -lz
 		LIB_DIRS+=-L"/opt/homebrew/lib"
 		ifeq ($(ARCH),arm64)
 			LARGS+=-arch arm64
