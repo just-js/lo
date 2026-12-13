@@ -95,12 +95,12 @@ const v8_opts = {
   v8flags: '--stack-trace-limit=10 --use-strict --turbo-fast-api-calls --no-freeze-flags-after-init'
 }
 
-// runtime/lo.dynlist: the V8/lo symbols shared-library bindings (lo.load of a .so) need, exported instead of
-// -rdynamic's everything (the link runs in LO_HOME, so the path is relative to it)
+// runtime/lo.dynlist (lo.exports on mac): the V8/lo symbols shared-library bindings (lo.load of a .so) need,
+// exported instead of -rdynamic's everything (the link runs in LO_HOME, so the path is relative to it)
 const link_type = lo.core.os === 'linux' ?
 //  '-static-libstdc++ -static-libgcc -fuse-ld=lld -Wl,--gc-sections -Wl,--icf=all -no-pie' :
   '-static-libstdc++ -static-libgcc -fuse-ld=lld -Wl,--gc-sections -Wl,--icf=all -no-pie -Wl,--dynamic-list=runtime/lo.dynlist' :
-  '-rdynamic -w -framework CoreFoundation -Wl,-dead_strip'
+  '-w -framework CoreFoundation -Wl,-dead_strip -Wl,-exported_symbols_list,runtime/lo.exports'
 
 const link_args = ['-s', '-O3', '-fno-exceptions']
 const MIMALLOC_PATH = lo.getenv('LO_MIMALLOC_PATH')

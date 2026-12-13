@@ -51,7 +51,7 @@ const v8_opts = {
 const link_type = lo.core.os === 'linux' ?
 //  '-static-libstdc++ -static-libgcc -fuse-ld=lld -Wl,--gc-sections -Wl,--icf=all -no-pie' :
   '-static-libstdc++ -static-libgcc -fuse-ld=lld -Wl,--gc-sections -Wl,--icf=all -no-pie -Wl,--dynamic-list=runtime/lo.dynlist' :
-  '-rdynamic -w -framework CoreFoundation'
+  '-w -framework CoreFoundation -Wl,-dead_strip -Wl,-exported_symbols_list,runtime/lo.exports'
 
 const link_args = ['-s', '-O3', '-fno-exceptions']
 const MIMALLOC_PATH = lo.getenv('LO_MIMALLOC_PATH')

@@ -269,4 +269,3 @@ extern "C"  {
     return lo::kevents::kevents_external_references;
   }
 }
-

@@ -1,0 +1,9 @@
+# The macOS copy of lo.dynlist, for ld's -exported_symbols_list: see the notes there and keep the two in step.
+# Symbols have an extra leading underscore on macOS. An exact name lo does not define fails the link, a pattern does not.
+_lo_*
+__ZN2lo*
+__ZN2v8[0-9][A-Z]*
+__ZN2v8[0-9][0-9][A-Z]*
+__ZNK2v8[0-9][A-Z]*
+__ZNK2v8[0-9][0-9][A-Z]*
+__ZN2v812api_internal*
