@@ -4556,4 +4556,3 @@ extern "C"  {
     return lo::core::core_external_references;
   }
 }
-

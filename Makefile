@@ -54,7 +54,7 @@ ifeq ($(MUSL),1)
 		BINDINGS+=musl-glibc-compat.o
 endif
 		ifeq ($(ARCH),arm64)
-			CPUFLAGS?=-march=armv8-a
+			CPUFLAGS?=-march=armv8-a+crc
 		endif
   else ifeq ($(UNAME_S),Darwin)
 		os=mac
@@ -75,8 +75,10 @@ endif
 endif
 # The oldest CPU the binary runs on. Not -march=native: a release binary built
 # on a CI runner with AVX-512 died with SIGILL on CPUs without it. x64 needs
-# x86-64-v3 (AVX2, BMI2, FMA: Haswell, Zen 1 and later). Override for other
-# hardware, e.g. make CPUFLAGS=-march=native lo, or CPUFLAGS=-march=x86-64-v2.
+# x86-64-v3 (AVX2, BMI2, FMA: Haswell, Zen 1 and later). Linux arm64 needs
+# armv8-a+crc (CRC32: mandatory from Armv8.1, on every Pi 3+, Graviton and
+# Ampere; cfzlib requires it). Override for other hardware, e.g.
+# make CPUFLAGS=-march=native lo, or CPUFLAGS=-march=x86-64-v2.
 CPUFLAGS?=-march=x86-64-v3
 OPT+=$(CPUFLAGS)
 
