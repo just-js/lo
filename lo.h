@@ -75,6 +75,21 @@
 #define LO_V8_CALLBACK_DATA_V2 0
 #endif
 
+// V8 15.8 added ArrayBufferView::GetBuffer() (returns Local<ArrayBufferBase>, which has Data()) and
+// Context::SetEmbedderDataV3(), deprecating Buffer() and SetEmbedderData(); 16.0 removed both (confirmed
+// against each branch-head's include/v8-array-buffer.h and v8-context.h, 14.7 to 16.0). LO_V8_VIEW_BUFFER is
+// the method name, so call sites read view->LO_V8_VIEW_BUFFER()->Data(); V8 14.6 has no ArrayBufferBase, so
+// call sites that keep the buffer declare it auto.
+#if V8_MAJOR_VERSION > 15 || (V8_MAJOR_VERSION == 15 && V8_MINOR_VERSION >= 8)
+#define LO_V8_GET_BUFFER 1
+#define LO_V8_VIEW_BUFFER GetBuffer
+#define LO_V8_EMBEDDER_DATA_V3 1
+#else
+#define LO_V8_GET_BUFFER 0
+#define LO_V8_VIEW_BUFFER Buffer
+#define LO_V8_EMBEDDER_DATA_V3 0
+#endif
+
 // the platform this binary was compiled for: lo.os()/lo.arch() and the core
 // binding's os/arch constants (lib/core/api.js)
 #ifdef __MACH__

@@ -1227,7 +1227,7 @@ void lo::CreateSnapshotMem(const FunctionCallbackInfo<Value> &args) {
   v8::StartupData blob = lo::CreateSnapshotBlob(*source, source.length(),
     keep_code, 1, argv);
   uint32_t* out = reinterpret_cast<uint32_t*>(
-    static_cast<char*>(size->Buffer()->Data()) + size->ByteOffset());
+    static_cast<char*>(size->LO_V8_VIEW_BUFFER()->Data()) + size->ByteOffset());
   out[0] = blob.data == nullptr ? 0 : (uint32_t)blob.raw_size;
   args.GetReturnValue().Set(Number::New(isolate, (double)(uint64_t)blob.data));
 }
@@ -1672,8 +1672,13 @@ void lo::Libraries(const FunctionCallbackInfo<Value> &args) {
 void lo::SetModuleCallbacks(const FunctionCallbackInfo<Value> &args) {
   // todo: is putting this in context correct?
   Local<Context> context = args.GetIsolate()->GetCurrentContext();
+#if LO_V8_EMBEDDER_DATA_V3
+  context->SetEmbedderDataV3(1, args[0].As<Function>()); // async resolver
+  context->SetEmbedderDataV3(2, args[1].As<Function>()); // sync resolver
+#else
   context->SetEmbedderData(1, args[0].As<Function>()); // async resolver
   context->SetEmbedderData(2, args[1].As<Function>()); // sync resolver
+#endif
 }
 
 // fast api calls
@@ -1728,8 +1733,8 @@ void lo::fastHRTime (void* p, uint64_t* p_ret) {
 
 void lo::GetAddress(const FunctionCallbackInfo<Value> &args) {
   Local<TypedArray> ta = args[0].As<TypedArray>();
-  uint8_t* ptr = (uint8_t*)ta->Buffer()->Data() + ta->ByteOffset();
-  ((uint64_t*)args[1].As<Uint32Array>()->Buffer()->Data())[0] = (uint64_t)ptr;
+  uint8_t* ptr = (uint8_t*)ta->LO_V8_VIEW_BUFFER()->Data() + ta->ByteOffset();
+  ((uint64_t*)args[1].As<Uint32Array>()->LO_V8_VIEW_BUFFER()->Data())[0] = (uint64_t)ptr;
 }
 
 void lo::Utf8Length(const FunctionCallbackInfo<Value> &args) {
@@ -1749,7 +1754,7 @@ void lo::SharedMemoryUsage(const FunctionCallbackInfo<Value> &args) {
   v8::SharedMemoryStatistics v8_shm_stats;
   v8::V8::GetSharedMemoryStatistics(&v8_shm_stats);
   Local<BigUint64Array> array = args[0].As<BigUint64Array>();
-  uint64_t *fields = static_cast<uint64_t *>(array->Buffer()->Data());
+  uint64_t *fields = static_cast<uint64_t *>(array->LO_V8_VIEW_BUFFER()->Data());
   fields[0] = v8_shm_stats.read_only_space_size();
   fields[1] = v8_shm_stats.read_only_space_used_size();
   fields[2] = v8_shm_stats.read_only_space_physical_size();
@@ -1760,7 +1765,7 @@ void lo::HeapUsage(const FunctionCallbackInfo<Value> &args) {
   HeapStatistics v8_heap_stats;
   isolate->GetHeapStatistics(&v8_heap_stats);
   Local<BigUint64Array> array = args[0].As<BigUint64Array>();
-  uint64_t *fields = static_cast<uint64_t *>(array->Buffer()->Data());
+  uint64_t *fields = static_cast<uint64_t *>(array->LO_V8_VIEW_BUFFER()->Data());
   fields[0] = v8_heap_stats.total_heap_size();
   fields[1] = v8_heap_stats.used_heap_size();
   //fields[2] = isolate->AdjustAmountOfExternalAllocatedMemory(0);
@@ -1806,7 +1811,7 @@ void lo::GetMeta(const FunctionCallbackInfo<Value> &args) {
     isExternal = buf->IsExternal();
     isShared = true;
   } else if (args[0]->IsTypedArray()) {
-    Local<ArrayBuffer> buf = args[0].As<TypedArray>()->Buffer();
+    auto buf = args[0].As<TypedArray>()->LO_V8_VIEW_BUFFER();
     isExternal = buf->IsExternal();
     isDetachable = buf->IsDetachable();
   }
@@ -2211,7 +2216,7 @@ int32_t lo::fastUtf8EncodeIntoAtOffset (void* p, struct FastOneByteString*
 }
 
 void lo::GetIsolateStartAddress(const FunctionCallbackInfo<Value> &args) {
-  Local<ArrayBuffer> ab = args[0].As<Uint32Array>()->Buffer();
+  auto ab = args[0].As<Uint32Array>()->LO_V8_VIEW_BUFFER();
   ((void**)ab->Data())[0] = (void*)&lo_start_isolate;
 }
 
@@ -2312,7 +2317,7 @@ void lo::Exit(const FunctionCallbackInfo<Value> &args) {
 }
 
 void lo::GetLoCallbackAddress(const FunctionCallbackInfo<Value> &args) {
-  Local<ArrayBuffer> ab = args[0].As<Uint32Array>()->Buffer();
+  auto ab = args[0].As<Uint32Array>()->LO_V8_VIEW_BUFFER();
   ((void**)ab->Data())[0] = (void*)&lo_callback;
 }
 
