@@ -1,5 +1,5 @@
 @echo off
-set VERSION=0.0.40-pre
+set VERSION=0.0.41-pre
 set V8=15.9
 set RUNTIME=lo
 rem V8_COMPRESS_POINTERS must match repos/v8's own v8_enable_pointer_compression
