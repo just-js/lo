@@ -1,4 +1,5 @@
 #include <map>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -91,6 +92,9 @@ std::map<std::string, lo::builtin*> builtins;
 std::map<std::string, lo::register_plugin> modules;
 // lo.version.deps: dependency name -> version, from main.h (versions_add)
 std::map<std::string, std::string> versions;
+// lo.version.v8_build (main.h, v8_build_set) and lo.v8flags (lo::Setup)
+std::string v8_build = "full";
+std::string v8flags_used;
 std::unique_ptr<v8::Platform> platform;
 // Generated in main.h, combines whatever bindings this specific build
 // actually configured - not hardcoded to core, see lib/build.js's own
@@ -224,6 +228,7 @@ static const intptr_t lo_external_references[] = {
   (intptr_t)&lo::Os,
   (intptr_t)&lo::Exit,
   (intptr_t)&lo::GetErrno,
+  (intptr_t)&lo::GetV8Flags,
   (intptr_t)&lo::SetErrno,
   (intptr_t)&lo::Builtins,
   (intptr_t)&lo::Builtin,
@@ -318,6 +323,22 @@ void lo::versions_add (const char* name, const char* version) {
   versions[name] = version;
 }
 
+void lo::v8_build_set (const char* build) {
+  v8_build = build;
+}
+
+// a getter, not a value, so a runtime started from a snapshot reports its own flags, not the snapshot build's
+void lo::GetV8Flags(const FunctionCallbackInfo<Value> &args) {
+  args.GetReturnValue().Set(String::NewFromUtf8(args.GetIsolate(), v8flags_used.c_str()).ToLocalChecked());
+}
+
+// lo.v8flags: read-only, a getter with no setter (SET_PROP needs both: V8 rejects a setter without a handler)
+static void SetV8FlagsProp (Isolate* isolate, Local<ObjectTemplate> target) {
+  target->SetAccessorProperty(String::NewFromUtf8Literal(isolate, "v8flags", NewStringType::kInternalized),
+    FunctionTemplate::New(isolate, lo::GetV8Flags), Local<FunctionTemplate>(),
+    static_cast<PropertyAttribute>(PropertyAttribute::ReadOnly | PropertyAttribute::DontDelete));
+}
+
 // lo.version: lo, v8 and deps, the versions of the dependencies this runtime's bindings were built with
 static void SetVersion (Isolate* isolate, Local<ObjectTemplate> target) {
   Local<ObjectTemplate> version = ObjectTemplate::New(isolate);
@@ -330,6 +351,7 @@ static void SetVersion (Isolate* isolate, Local<ObjectTemplate> target) {
     lo::SET_VALUE(isolate, deps, name.c_str(), String::NewFromUtf8(isolate, v.c_str()).ToLocalChecked());
   }
   lo::SET_MODULE(isolate, version, "deps", deps);
+  lo::SET_VALUE(isolate, version, "v8_build", String::NewFromUtf8(isolate, v8_build.c_str()).ToLocalChecked());
   lo::SET_MODULE(isolate, target, "version", version);
 }
 
@@ -2410,6 +2432,7 @@ void lo::Setup(
         v8::platform::InProcessStackDumping::kDisabled, nullptr);
     V8::InitializePlatform(platform.get());
     V8::SetFlagsFromString("--single-threaded");
+    v8flags_used = "--single-threaded";
   } else {
     platform =
       v8::platform::NewDefaultPlatform(v8_threads,
@@ -2419,10 +2442,21 @@ void lo::Setup(
   }
   // set the v8 flags from the internally defined ones
   V8::SetFlagsFromString(v8flags);
+  if (v8flags[0]) {
+    if (!v8flags_used.empty()) v8flags_used += " ";
+    v8flags_used += v8flags;
+  }
   // then any flags specified on command line will override these, if we 
-  // allow this
+  // allow this. V8 takes the ones it knows out of argv: those are the ones lo.v8flags adds
   if (v8flags_from_commandline == 1) {
+    std::vector<char*> before(argv, argv + *argc);
     V8::SetFlagsFromCommandLine(argc, argv, true);
+    std::set<char*> kept(argv, argv + *argc);
+    for (char* arg : before) {
+      if (kept.count(arg)) continue;
+      if (!v8flags_used.empty()) v8flags_used += " ";
+      v8flags_used += arg;
+    }
   }
   // V8 requires an entropy source - by default it opens /dev/urandom multiple
   // times on startup, which we want to avoid. so we need to see if we can
@@ -2444,6 +2478,7 @@ void lo::Setup(
 
 void lo::Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SetVersion(isolate, target);
+  SetV8FlagsProp(isolate, target);
   SET_METHOD(isolate, target, "print", Print);
   // OK
   SET_FAST_METHOD(isolate, target, "hrtime", &pFhrtime, HRTime);
@@ -2515,6 +2550,7 @@ void lo::Init(Isolate* isolate, Local<ObjectTemplate> target) {
 
 void lo::InitSnapshot(Isolate* isolate, Local<ObjectTemplate> target) {
   SetVersion(isolate, target);
+  SetV8FlagsProp(isolate, target);
   SET_METHOD(isolate, target, "print", Print);
   SET_METHOD(isolate, target, "nextTick", NextTick);
   SET_METHOD(isolate, target, "runMicroTasks", RunMicroTasks);

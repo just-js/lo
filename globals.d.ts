@@ -229,6 +229,13 @@ type Library<T extends string> =
 interface RuntimeVersion {
   lo: string;
   v8: string;
+  // the pinned dependencies this runtime's bindings were built with, name -> version (a commit shortened), e.g.
+  // { sqlite: '3.55.0', em_inflate: 'd3994fe' }. A library linked from the system (OpenSSL, curl, zlib on Linux
+  // unless *_STATIC=1) isn't listed: its version is the system's
+  deps: Record<string, string>;
+  // the V8 build this runtime links (lo build: the config's v8 or LO_V8_BUILD; custom: LO_V8_LIB). mini has no
+  // WebAssembly, TurboFan or Maglev
+  v8_build: 'full' | 'mini' | 'custom';
 }
 
 // members main.js adds to lo.core in JS (not in a runtime without main.js)
@@ -337,6 +344,9 @@ interface Runtime {
   ): (...args: WrappedFnArgs) => number;
   addr(handle: TypedArray): number;
   version: RuntimeVersion;
+  // the V8 flags lo started V8 with, as one string: the runtime's, then the command line's (read-only; a later
+  // setFlags isn't included)
+  readonly v8flags: string;
   args: string[];
   argv: number;
   argc: number;

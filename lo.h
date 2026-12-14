@@ -228,6 +228,8 @@ DLL_PUBLIC void modules_add (const char* name, register_plugin plugin_handler);
 // the version of a dependency this runtime was built with (lo.version.deps): main.h's register_builtins() calls it
 // for each one pinned by its bindings (lib/build.js create_header)
 DLL_PUBLIC void versions_add (const char* name, const char* version);
+// lo.version.v8_build: the V8 build this runtime links, full, mini or custom (main.h, from lib/build.js); full if unset
+DLL_PUBLIC void v8_build_set (const char* build);
 DLL_PUBLIC void Setup(
     int* argc, 
     char** argv,
@@ -323,6 +325,8 @@ void fastReadMemoryAtOffset (void* p, uint64_t* p_buf, void* start, uint32_t siz
 
 // fast api properties
 void GetErrno(const v8::FunctionCallbackInfo<v8::Value> &args);
+// lo.v8flags: the V8 flags lo started V8 with (the runtime's, then the command line's)
+void GetV8Flags(const v8::FunctionCallbackInfo<v8::Value> &args);
 int fastGetErrno(void* p);
 void SetErrno(const v8::FunctionCallbackInfo<v8::Value> &args);
 void fastSetErrno (void* p, int32_t e);

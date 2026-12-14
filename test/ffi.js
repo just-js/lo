@@ -6,10 +6,12 @@
 // - fast path: the same caller after %OptimizeFunctionOnNextCall, which V8
 //   compiles with TurboFan, the tier that calls the generated fastcall wrapper
 //   (fast API calls) directly; the test asserts the caller is TurboFan code
+// Without fast calls in this V8 (a mini build, --jitless: lib/ffi's fastcalls is false) bind() makes slow calls
+// only: the test checks that no fast call wrapper was compiled, and runs the slow path
 //
 // Not covered here: stack-passed arguments (more than 6 on System V x64, 4 on
 // Windows, 8 on arm64), floating point, and callbacks from C into JS.
-import { bind } from 'lib/ffi.js'
+import { bind, fastcalls } from 'lib/ffi.js'
 
 const { core, assert } = lo
 const { os, arch } = core
@@ -58,6 +60,10 @@ function run (label, fn, args, expected, verify = r => r, reset = () => {}) {
   const caller = callerFor(fn, args.length)
   check(`${label} (slow path)`, verify(caller(...args)), expected)
   reset()
+  if (!fastcalls) {
+    check(`${label} (no fast call wrapper)`, fn.fast_src === undefined, true)
+    return
+  }
   const { result, status } = optimize(caller, args, reset)
   check(`${label} (caller optimized by TurboFan)`, (status & kTurboFanned) !== 0, true)
   check(`${label} (fast path)`, verify(result), expected)
@@ -90,4 +96,4 @@ run('memset', memset, [buf.ptr, 0x5a, 32], true,
 const abs_slow = bind(sym('abs'), 'i32', ['i32'], true)
 run('abs (slow-only binding)', abs_slow, [-9], 9)
 
-console.log(`ffi ${os} ${arch}: ${checks} checks passed`)
+console.log(`ffi ${os} ${arch}: ${checks} checks passed${fastcalls ? '' : ' (no fast calls in this V8: slow calls only)'}`)
