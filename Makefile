@@ -22,7 +22,7 @@ ifeq ($(MUSL),1)
 	CARGS+=--sysroot=$(MUSL_SYSROOT) -D_LARGEFILE64_SOURCE
 endif
 OPT=-O3
-VERSION=0.0.41-pre
+VERSION=0.0.42-pre
 V8_VERSION=15.9
 # the same as lib/inflate/build.js
 EM_INFLATE_COMMIT=d3994fe353820da9e2524c80727ef259265670f7
