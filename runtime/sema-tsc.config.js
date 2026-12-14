@@ -1,7 +1,8 @@
 // sema-tsc: a TypeScript type checker runtime. Bun's checker (`sema` binding, lib/sema) plus a tsc-like CLI as the
 // index (runtime/sema-tsc.js). Links like runtime/lo.config.js (musl dynamic, static libstdc++): a fully static lo
 // with the full V8 crashed with heap corruption under load (repos/lo HouseKeeping, 2026-10-14).
-const bindings = ['core', 'sema']
+// system, epoll/kevents: main.js runs the default event loop (lib/loop.js, lib/timer.js), which loads them
+const bindings = ['core', 'sema', 'system', { 'epoll': ['linux'] }, { 'kevents': ['mac'] }]
 const libs = []
 const embeds = []
 const target = 'sema-tsc'
