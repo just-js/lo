@@ -89,6 +89,8 @@ extern char **environ;
 
 std::map<std::string, lo::builtin*> builtins;
 std::map<std::string, lo::register_plugin> modules;
+// lo.version.deps: dependency name -> version, from main.h (versions_add)
+std::map<std::string, std::string> versions;
 std::unique_ptr<v8::Platform> platform;
 // Generated in main.h, combines whatever bindings this specific build
 // actually configured - not hardcoded to core, see lib/build.js's own
@@ -310,6 +312,25 @@ void lo::builtins_add (const char* name, const char* source,
 
 void lo::modules_add (const char* name, register_plugin plugin_handler) {
   modules[name] = plugin_handler;
+}
+
+void lo::versions_add (const char* name, const char* version) {
+  versions[name] = version;
+}
+
+// lo.version: lo, v8 and deps, the versions of the dependencies this runtime's bindings were built with
+static void SetVersion (Isolate* isolate, Local<ObjectTemplate> target) {
+  Local<ObjectTemplate> version = ObjectTemplate::New(isolate);
+  lo::SET_VALUE(isolate, version, RUNTIME, String::NewFromUtf8Literal(isolate, 
+    VERSION));
+  lo::SET_VALUE(isolate, version, "v8", String::NewFromUtf8(isolate, 
+    V8::GetVersion()).ToLocalChecked());
+  Local<ObjectTemplate> deps = ObjectTemplate::New(isolate);
+  for (const auto& [name, v] : versions) {
+    lo::SET_VALUE(isolate, deps, name.c_str(), String::NewFromUtf8(isolate, v.c_str()).ToLocalChecked());
+  }
+  lo::SET_MODULE(isolate, version, "deps", deps);
+  lo::SET_MODULE(isolate, target, "version", version);
 }
 
 void lo::FreeMemory(void* buf, size_t length, void* data) {
@@ -2422,12 +2443,7 @@ void lo::Setup(
 }
 
 void lo::Init(Isolate* isolate, Local<ObjectTemplate> target) {
-  Local<ObjectTemplate> version = ObjectTemplate::New(isolate);
-  SET_VALUE(isolate, version, RUNTIME, String::NewFromUtf8Literal(isolate, 
-    VERSION));
-  SET_VALUE(isolate, version, "v8", String::NewFromUtf8(isolate, 
-    V8::GetVersion()).ToLocalChecked());
-  SET_MODULE(isolate, target, "version", version);
+  SetVersion(isolate, target);
   SET_METHOD(isolate, target, "print", Print);
   // OK
   SET_FAST_METHOD(isolate, target, "hrtime", &pFhrtime, HRTime);
@@ -2498,12 +2514,7 @@ void lo::Init(Isolate* isolate, Local<ObjectTemplate> target) {
 }
 
 void lo::InitSnapshot(Isolate* isolate, Local<ObjectTemplate> target) {
-  Local<ObjectTemplate> version = ObjectTemplate::New(isolate);
-  SET_VALUE(isolate, version, RUNTIME, String::NewFromUtf8Literal(isolate, 
-    VERSION));
-  SET_VALUE(isolate, version, "v8", String::NewFromUtf8(isolate, 
-    V8::GetVersion()).ToLocalChecked());
-  SET_MODULE(isolate, target, "version", version);
+  SetVersion(isolate, target);
   SET_METHOD(isolate, target, "print", Print);
   SET_METHOD(isolate, target, "nextTick", NextTick);
   SET_METHOD(isolate, target, "runMicroTasks", RunMicroTasks);

@@ -194,6 +194,25 @@ To rebuild after changing only build options, delete the binding's `deps` direct
 After a `./lo build`, use `make clean lo`, not `make lo`: `lo build` leaves a `main.o` that the Makefile would reuse,
 and the link fails with undefined `_register_*` symbols.
 
+## Versions at run time
+
+`lo.version.deps` lists the pinned dependencies a runtime was built with:
+
+```shell
+$ ./lo eval 'console.log(JSON.stringify(lo.version))'
+{"lo":"0.0.42-pre","v8":"15.9.128.52","deps":{"bestline":"395fa5d","em_inflate":"d3994fe","picohttpparser":"dd573d8","sqlite":"3.55.0"}}
+```
+
+- A binding's `build.js` calls `fetch_dep` (or `record_dep`) only for what it builds in, and `lib/deps.js` remembers
+  each one. `lib/build.js` compiles the bindings first, then writes a `lo::versions_add(name, version)` call for each
+  into `main.h`'s `register_builtins()`, and `lo.cc` adds them to `lo.version`. So a library linked from the
+  system isn't listed: with system OpenSSL there is no `openssl` entry, and with `SSL_STATIC=1` there is
+  (`"openssl":"3.5.10"`).
+- Windows: `build.cmd` makes `main_win.h` with `lo gen --header --win`, where no `build.js` runs, so `lib/gen.js` reads
+  the pins from the bindings' `deps` blocks.
+- The Makefile's bootstrap build uses the committed `main.h`, regenerated from `runtime/base.config.js` with
+  `LO_KEEP_GENERATED=1`: it lists em_inflate.
+
 ## Exported symbols
 
 lo exports only the symbols that shared library bindings need, not everything. On macOS this took the binary from
@@ -249,5 +268,6 @@ In suggested order:
 10. **`lib/untar.js`: PAX headers and archives without directory entries.** It treats a PAX header (type `x`) as a file
     and only creates directories from directory entries, so a release tarball like mbedtls's fails; `.tar.bz2` works
     around it with the `tar` command.
-11. **`lo.version`: the dependency versions,** from the pins at build time and from each library at run time (Linux
-    releases link the system libssl, libcurl and zlib, which aren't the pinned versions).
+11. **Run-time library versions:** `lo.version.deps` lists what was built in, not system libraries. Each binding could
+    also ask its library (`OpenSSL_version()`, `curl_version_info()`, `zlibVersion()`...), which is what tells you the
+    system libssl, libcurl and zlib a Linux release actually loaded.

@@ -225,6 +225,9 @@ DLL_PUBLIC uint64_t hrtime();
 DLL_PUBLIC void builtins_add (const char* name, const char* source, 
   unsigned int size);
 DLL_PUBLIC void modules_add (const char* name, register_plugin plugin_handler);
+// the version of a dependency this runtime was built with (lo.version.deps): main.h's register_builtins() calls it
+// for each one pinned by its bindings (lib/build.js create_header)
+DLL_PUBLIC void versions_add (const char* name, const char* version);
 DLL_PUBLIC void Setup(
     int* argc, 
     char** argv,
