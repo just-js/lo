@@ -36,6 +36,29 @@ lo built against the new V8 first. They take a GitHub token from
   node tools/release.js --release 0.0.36-pre 15.5
   ```
 
+- **[`deps.js`](deps.js)** - checks the pinned dependencies of the bindings
+  against upstream and updates them. The pins are the JSON between
+  `/* deps */` and `/* end deps */` in each `lib/<binding>/build.js` (fields
+  in `lib/deps.js`); `doc/DEPENDENCIES.md` has the list and the policy.
+
+  ```
+  node tools/deps.js list                     every pin and what it tracks
+  node tools/deps.js check [name...]          what is behind: patch, minor, major or commit
+  node tools/deps.js update <name> [version]  download, hash and rewrite the pin (default: the latest)
+  node tools/deps.js update --all [--minor]   everything that is behind (--minor skips majors)
+  ```
+
+  A name can be a dependency, a binding (all of its dependencies) or
+  `binding/name` where two bindings share one (`cfzlib/zlib`, `zlib/zlib`).
+  Downloads of release assets are checked against the SHA-256 GitHub
+  publishes for them. After an update, build and test the binding
+  (`LO_CACHE=1 ./lo build binding <name>`): a major version can need changes
+  to its `api.js`. `check` exits 1 when anything is behind. Two fields
+  record exceptions to tracking the latest: `series` keeps a pin on one
+  release line (OpenSSL `3.5`, mbedtls `3.6`), and `hold` (the reason)
+  keeps it where it is: `check` still shows what is newer, but doesn't
+  count it, and `update --all` skips it.
+
 The V8 side (tagging and publishing just-js/v8 releases, bumping
 `V8_VERSION`, watching a CI run) is in just-js/v8's `tools/`
 (`release.js`, `bump.js`, `watch-run.js`).
