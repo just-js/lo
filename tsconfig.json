@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "lib": ["ESNext"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "paths": { "lib/*": ["./lib/*"] },
+    "strict": false,
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["*.js", "*.ts", "lib/**/*.js", "lib/**/*.d.ts", "test/**/*.js",
+              "runtime/**/*.js", "globals.d.ts", "types/linux.d.ts"],
+  "exclude": ["*-bun*.js", "hello-bun*.js", "*-node*.js", "lib/**/deps/**", "lib/acorn/**", "runtime/work.js", "scratch", "v8", "dist", "node_modules"]
+}
