@@ -1082,7 +1082,7 @@ v8::StartupData lo::CreateSnapshotBlob(const char* main_src,
 
     Local<ObjectTemplate> global = ObjectTemplate::New(isolate);
     Local<ObjectTemplate> runtime = ObjectTemplate::New(isolate);
-    lo::InitSnapshot(isolate, runtime);
+    lo::Init(isolate, runtime);
 
     Local<Context> context = Context::New(isolate, NULL, global);
     Context::Scope context_scope(context);
@@ -2226,6 +2226,13 @@ void lo::Utf8EncodeIntoAtOffset(const FunctionCallbackInfo<Value> &args) {
   args.GetReturnValue().Set(Integer::New(isolate, written));
 }
 
+void lo::Exit(const FunctionCallbackInfo<Value> &args) {
+  int32_t code = 0;
+  if (args.Length() > 0) {
+    code = Local<Integer>::Cast(args[0])->Value();
+  }
+  exit(code);
+}
 /*
 void lo::Utf8EncodeIntoAtOffset(const FunctionCallbackInfo<Value> &args) {
   Isolate *isolate = args.GetIsolate();
@@ -2354,11 +2361,6 @@ void lo::Arch(const FunctionCallbackInfo<Value> &args) {
     (uint8_t*)LO_ARCH, NewStringType::kInternalized).ToLocalChecked());
 }
 
-void lo::Exit(const FunctionCallbackInfo<Value> &args) {
-  int32_t status = Local<Integer>::Cast(args[0])->Value();
-  exit(status);
-}
-
 void lo::GetLoCallbackAddress(const FunctionCallbackInfo<Value> &args) {
   auto ab = args[0].As<Uint32Array>()->LO_V8_VIEW_BUFFER();
   ((void**)ab->Data())[0] = (void*)&lo_callback;
@@ -2479,19 +2481,14 @@ void lo::Setup(
 void lo::Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SetVersion(isolate, target);
   SetV8FlagsProp(isolate, target);
+
   SET_METHOD(isolate, target, "print", Print);
-  // OK
-  SET_FAST_METHOD(isolate, target, "hrtime", &pFhrtime, HRTime);
-  //SET_METHOD(isolate, target, "hrtime", HRTime);
   SET_METHOD(isolate, target, "nextTick", NextTick);
   SET_METHOD(isolate, target, "runMicroTasks", RunMicroTasks);
   SET_METHOD(isolate, target, "pumpMessageLoop", PumpMessageLoop);
   SET_METHOD(isolate, target, "arch", Arch);
   SET_METHOD(isolate, target, "os", Os);
   SET_METHOD(isolate, target, "exit", Exit);
-  SET_FAST_PROP(isolate, target, "errno", &pFerrnoget, GetErrno, &pFerrnoset, 
-    SetErrno);
-
   SET_METHOD(isolate, target, "builtins", Builtins);
   SET_METHOD(isolate, target, "builtin", Builtin);
   SET_METHOD(isolate, target, "libraries", Libraries);
@@ -2501,105 +2498,44 @@ void lo::Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_METHOD(isolate, target, "unloadModule", UnloadModule);
   SET_METHOD(isolate, target, "evaluateModule", EvaluateModule);
   SET_METHOD(isolate, target, "isolate_start_address", GetIsolateStartAddress);
-
   SET_METHOD(isolate, target, "lo_callback_address", GetLoCallbackAddress);
-
   SET_METHOD(isolate, target, "latin1Decode", Latin1Decode);
   SET_METHOD(isolate, target, "utf8Decode", Utf8Decode);
   SET_METHOD(isolate, target, "utf8Encode", Utf8Encode);
   SET_METHOD(isolate, target, "latin1Encode", latin1Encode);
-  //SET_METHOD(isolate, target, "utf8EncodeInto", Utf8EncodeInto);
+  SET_METHOD(isolate, target, "wrapMemory", WrapMemory);
+  SET_METHOD(isolate, target, "wrapMemoryShared", WrapMemoryShared);
+  SET_METHOD(isolate, target, "unwrapMemory", UnWrapMemory);
+  SET_METHOD(isolate, target, "serialize", Serialize);
+  SET_METHOD(isolate, target, "deserialize", Deserialize);
+  SET_METHOD(isolate, target, "free_message", FreeMessage);
+  SET_METHOD(isolate, target, "message_size", MessageSize);
+  SET_METHOD(isolate, target, "create_snapshot", CreateSnapshotJS);
+  SET_METHOD(isolate, target, "create_snapshot_mem", CreateSnapshotMem);
+  SET_METHOD(isolate, target, "getAddress", GetAddress);
+  SET_METHOD(isolate, target, "setFlags", SetFlags);
+  SET_METHOD(isolate, target, "get_meta", GetMeta);
+  SET_METHOD(isolate, target, "heap_usage", HeapUsage);
+  SET_METHOD(isolate, target, "shm_usage", SharedMemoryUsage);
+  SET_METHOD(isolate, target, "environ", EnvironSlow);
+  SET_METHOD(isolate, target, "runScript", RunScript);
+  SET_METHOD(isolate, target, "runInNewContext", RunInNewContext);
+  SET_METHOD(isolate, target, "registerCallback", RegisterCallback);
 
-  // OK
+  SET_FAST_METHOD(isolate, target, "hrtime", &pFhrtime, HRTime);
+  SET_FAST_METHOD(isolate, target, "readMemory", &pFreadmemory, ReadMemory);
+  SET_FAST_METHOD(isolate, target, "readMemoryAtOffset", &pFreadmemoryatoffset, 
+    ReadMemoryAtOffset);
+  SET_FAST_METHOD(isolate, target, "utf8EncodeIntoAtOffset", 
+    &pFutf8encodeintoatoffset, Utf8EncodeIntoAtOffset);
   SET_FAST_METHOD(isolate, target, "utf8Length", &pFutf8length, Utf8Length);
   SET_FAST_METHOD(isolate, target, "utf8EncodeInto", &pFutf8encodeinto, 
     Utf8EncodeInto);
-  // OK
-  SET_FAST_METHOD(isolate, target, "utf8EncodeIntoAtOffset", 
-    &pFutf8encodeintoatoffset, Utf8EncodeIntoAtOffset);
 
-  SET_METHOD(isolate, target, "wrapMemory", WrapMemory);
-  SET_METHOD(isolate, target, "wrapMemoryShared", WrapMemoryShared);
-  SET_METHOD(isolate, target, "unwrapMemory", UnWrapMemory);
-  SET_METHOD(isolate, target, "serialize", Serialize);
-  SET_METHOD(isolate, target, "deserialize", Deserialize);
-  SET_METHOD(isolate, target, "free_message", FreeMessage);
-  SET_METHOD(isolate, target, "message_size", MessageSize);
-  SET_METHOD(isolate, target, "create_snapshot", CreateSnapshotJS);
-  SET_METHOD(isolate, target, "create_snapshot_mem", CreateSnapshotMem);
-
-  // 50% throughput
-  SET_METHOD(isolate, target, "getAddress", GetAddress);
-  // OK
-  SET_FAST_METHOD(isolate, target, "readMemory", &pFreadmemory, ReadMemory);
-  // OK
-  SET_FAST_METHOD(isolate, target, "readMemoryAtOffset", &pFreadmemoryatoffset, 
-    ReadMemoryAtOffset);
-
-  SET_METHOD(isolate, target, "setFlags", SetFlags);
-  SET_METHOD(isolate, target, "get_meta", GetMeta);
-  SET_METHOD(isolate, target, "heap_usage", HeapUsage);
-  SET_METHOD(isolate, target, "shm_usage", SharedMemoryUsage);
-
-  SET_METHOD(isolate, target, "environ", EnvironSlow);
-
-  SET_METHOD(isolate, target, "runScript", RunScript);
-  SET_METHOD(isolate, target, "runInNewContext", RunInNewContext);
-  SET_METHOD(isolate, target, "registerCallback", RegisterCallback);
+  SET_FAST_PROP(isolate, target, "errno", &pFerrnoget, GetErrno, &pFerrnoset, 
+    SetErrno);
 }
 
-void lo::InitSnapshot(Isolate* isolate, Local<ObjectTemplate> target) {
-  SetVersion(isolate, target);
-  SetV8FlagsProp(isolate, target);
-  SET_METHOD(isolate, target, "print", Print);
-  SET_METHOD(isolate, target, "nextTick", NextTick);
-  SET_METHOD(isolate, target, "runMicroTasks", RunMicroTasks);
-  SET_METHOD(isolate, target, "pumpMessageLoop", PumpMessageLoop);
-  SET_METHOD(isolate, target, "arch", Arch);
-  SET_METHOD(isolate, target, "os", Os);
-  SET_METHOD(isolate, target, "exit", Exit);
-  SET_METHOD(isolate, target, "builtins", Builtins);
-  SET_METHOD(isolate, target, "builtin", Builtin);
-  SET_METHOD(isolate, target, "libraries", Libraries);
-  SET_METHOD(isolate, target, "library", Library);
-  SET_METHOD(isolate, target, "setModuleCallbacks", SetModuleCallbacks);
-  SET_METHOD(isolate, target, "loadModule", LoadModule);
-  SET_METHOD(isolate, target, "unloadModule", UnloadModule);
-  SET_METHOD(isolate, target, "evaluateModule", EvaluateModule);
-  SET_METHOD(isolate, target, "isolate_start_address", GetIsolateStartAddress);
-  SET_METHOD(isolate, target, "lo_callback_address", GetLoCallbackAddress);
-  SET_METHOD(isolate, target, "latin1Decode", Latin1Decode);
-  SET_METHOD(isolate, target, "utf8Decode", Utf8Decode);
-  SET_METHOD(isolate, target, "utf8Encode", Utf8Encode);
-  SET_METHOD(isolate, target, "latin1Encode", latin1Encode);
-  SET_METHOD(isolate, target, "wrapMemory", WrapMemory);
-  SET_METHOD(isolate, target, "wrapMemoryShared", WrapMemoryShared);
-  SET_METHOD(isolate, target, "unwrapMemory", UnWrapMemory);
-  SET_METHOD(isolate, target, "serialize", Serialize);
-  SET_METHOD(isolate, target, "deserialize", Deserialize);
-  SET_METHOD(isolate, target, "free_message", FreeMessage);
-  SET_METHOD(isolate, target, "message_size", MessageSize);
-  SET_METHOD(isolate, target, "create_snapshot", CreateSnapshotJS);
-  SET_METHOD(isolate, target, "create_snapshot_mem", CreateSnapshotMem);
-  SET_METHOD(isolate, target, "getAddress", GetAddress);
-  SET_METHOD(isolate, target, "setFlags", SetFlags);
-  SET_METHOD(isolate, target, "get_meta", GetMeta);
-  SET_METHOD(isolate, target, "heap_usage", HeapUsage);
-  SET_METHOD(isolate, target, "shm_usage", SharedMemoryUsage);
-  SET_METHOD(isolate, target, "environ", EnvironSlow);
-  SET_METHOD(isolate, target, "runScript", RunScript);
-  SET_METHOD(isolate, target, "runInNewContext", RunInNewContext);
-  SET_METHOD(isolate, target, "registerCallback", RegisterCallback);
-  SET_METHOD(isolate, target, "hrtime", HRTime);
-  SET_METHOD(isolate, target, "utf8EncodeIntoAtOffset", Utf8EncodeIntoAtOffset);
-  SET_METHOD(isolate, target, "utf8Length", Utf8Length);
-  SET_METHOD(isolate, target, "utf8EncodeInto", Utf8EncodeInto);
-  SET_METHOD(isolate, target, "readMemory", ReadMemory);
-  SET_METHOD(isolate, target, "readMemoryAtOffset", ReadMemoryAtOffset);
-  SET_PROP(isolate, target, "errno", GetErrno, SetErrno);
-}
-
-// C/FFI api for managing isolates
 void lo_setup(int* argc, char** argv,
   const char* v8flags, int v8_threads, int v8flags_from_commandline) {
   lo::Setup(argc, argv, v8flags, v8_threads, v8flags_from_commandline);
