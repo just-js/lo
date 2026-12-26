@@ -3928,8 +3928,8 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
 #endif
 #ifdef __MACH__
   SET_VALUE(isolate, module, "RTLD_FIRST", Integer::New(isolate, (int32_t)RTLD_FIRST));
-  SET_VALUE(isolate, module, "RTLD_SELF", BigInt::New(isolate, (int64_t)RTLD_SELF));
-  SET_VALUE(isolate, module, "RTLD_MAIN_ONLY", BigInt::New(isolate, (int64_t)RTLD_MAIN_ONLY));
+  SET_VALUE(isolate, module, "RTLD_SELF", Number::New(isolate, (double)(intptr_t)RTLD_SELF));
+  SET_VALUE(isolate, module, "RTLD_MAIN_ONLY", Number::New(isolate, (double)(intptr_t)RTLD_MAIN_ONLY));
   SET_VALUE(isolate, module, "MAP_JIT", Integer::New(isolate, (int32_t)MAP_JIT));
 
 #endif
@@ -3996,8 +3996,8 @@ void Init(Isolate* isolate, Local<ObjectTemplate> target) {
   SET_VALUE(isolate, module, "RTLD_LOCAL", Integer::New(isolate, (int32_t)RTLD_LOCAL));
   SET_VALUE(isolate, module, "RTLD_NODELETE", Integer::New(isolate, (int32_t)RTLD_NODELETE));
   SET_VALUE(isolate, module, "RTLD_NOLOAD", Integer::New(isolate, (int32_t)RTLD_NOLOAD));
-  SET_VALUE(isolate, module, "RTLD_DEFAULT", BigInt::New(isolate, (uint64_t)RTLD_DEFAULT));
-  SET_VALUE(isolate, module, "RTLD_NEXT", BigInt::New(isolate, (uint64_t)RTLD_NEXT));
+  SET_VALUE(isolate, module, "RTLD_DEFAULT", Number::New(isolate, (double)(intptr_t)RTLD_DEFAULT));
+  SET_VALUE(isolate, module, "RTLD_NEXT", Number::New(isolate, (double)(intptr_t)RTLD_NEXT));
   SET_VALUE(isolate, module, "PROT_READ", Integer::New(isolate, (int32_t)PROT_READ));
   SET_VALUE(isolate, module, "PROT_WRITE", Integer::New(isolate, (int32_t)PROT_WRITE));
   SET_VALUE(isolate, module, "PROT_EXEC", Integer::New(isolate, (int32_t)PROT_EXEC));

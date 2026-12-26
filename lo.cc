@@ -1957,8 +1957,8 @@ void lo::UnWrapMemory(const FunctionCallbackInfo<Value> &args) {
 // isolate by address. like d8's SerializationData: the bytes, plus whatever
 // must stay alive until the receiver has deserialized it
 struct lo_message {
-  uint8_t* data = nullptr;
   size_t size = 0;
+  uint8_t* data = nullptr;
   std::vector<std::shared_ptr<BackingStore>> shared_array_buffers;
   std::optional<SharedValueConveyor> conveyor;
 };
