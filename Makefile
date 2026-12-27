@@ -216,6 +216,7 @@ check: ## run the runtime sanity tests
 	./${RUNTIME} test/fs.js
 	./${RUNTIME} test/import.js
 	./${RUNTIME} test/ffi.js
+	./${RUNTIME} test/udp.js
 	./${RUNTIME} test/module-callbacks.js
 	./${RUNTIME} test/loader-ts.js
 	./${RUNTIME} test/dump-binding.js core
